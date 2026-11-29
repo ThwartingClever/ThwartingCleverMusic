@@ -1,8 +1,13 @@
-const CACHE = 'player-shell-v2';
+const CACHE = 'player-shell-v3';
 const ASSETS = ['./', './index.html', './engine.js', './manifest.json'];
 
 self.addEventListener('install', (e) => {
+  self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(clients.claim());
 });
 
 self.addEventListener('fetch', (e) => {
