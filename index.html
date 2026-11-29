@@ -8,20 +8,77 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #eee; padding: 20px; max-width: 500px; margin: 0 auto; }
-    button { padding: 10px 14px; margin: 4px 2px; font-size: 16px; cursor: pointer; }
-    #track-list { list-style: none; padding: 0; margin-top: 20px; }
-    #track-list li { padding: 10px; border-bottom: 1px solid #333; cursor: pointer; }
-    #track-list li.active { background: #2a2a2a; font-weight: bold; }
-    #app-version { position: fixed; top: 8px; right: 12px; font-size: 12px; color: #665; }
-    .controls { margin: 16px 0; }
-    input[type="range"] { width: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #121212;
+      color: #fff;
+      margin: 0;
+      padding: 20px;
+      padding-top: max(20px, env(safe-area-inset-top));
+    }
+    #app-version {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      right: 12px;
+      font-size: 12px;
+      color: #666;
+    }
+    #cover-art {
+      width: 160px;
+      height: 160px;
+      object-fit: cover;
+      border-radius: 10px;
+      display: none;
+      margin-bottom: 10px;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin: 15px 0;
+    }
+    button {
+      padding: 10px 16px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2a2a2a;
+      color: #fff;
+      cursor: pointer;
+    }
+    #seek-bar {
+      width: 100%;
+      margin: 10px 0;
+    }
+    #track-list {
+      list-style: none;
+      padding: 0;
+      margin-top: 20px;
+    }
+    #track-list li {
+      padding: 10px;
+      border-bottom: 1px solid #222;
+      cursor: pointer;
+    }
+    #track-list li.active {
+      color: #1db954;
+      font-weight: bold;
+    }
+    #status {
+      font-size: 13px;
+      color: #aaa;
+      margin-top: 10px;
+    }
   </style>
 </head>
 <body>
   <div id="app-version">v10</div>
-  <img id="cover-art" style="width: 160px; height: 160px; object-fit: cover; border-radius: 10px; display: none; margin-bottom: 10px;">
+
+  <img id="cover-art" alt="Okładka">
   <h2 id="now-playing">Brak utworu</h2>
+
+  <audio id="audio-player" playsinline></audio>
+
+  <input type="range" id="seek-bar" min="0" max="100" value="0">
 
   <div class="controls">
     <button id="btn-prev">⏮</button>
@@ -29,29 +86,16 @@
     <button id="btn-next">⏭</button>
   </div>
 
-  <input type="range" id="seek-bar" value="0" min="0" max="100">
-
-  <hr>
-
   <div>
-    <label>
-      <input type="file" id="file-input" multiple>
-    </label>
-    <button id="btn-clear">Wyczyść bazę</button>
-    <p id="status"></p>
+    <input type="file" id="file-input" multiple>
+    <button id="btn-clear">🗑 Wyczyść bazę</button>
   </div>
 
+  <div id="status"></div>
   <ul id="track-list"></ul>
-
-  <!-- Jedyny, stały element audio w całej aplikacji -->
-  <audio id="audio-player" playsinline></audio>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
   <script src="engine.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
-    }
-  </script>
-</body>
-</html>
+      navigator.serviceWorker.
