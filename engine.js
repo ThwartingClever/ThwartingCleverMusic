@@ -37,7 +37,7 @@ function initDB() {
 
 // 2. Odczyt tagów i okładki z pliku
 function readTags(file) {
-  const fallbackName = file.name.replace(/\.[^/.]+\$/, '');
+  const fallbackName = file.name.replace(/\.[^/.]+$/, '');
   return new Promise((resolve) => {
     if (!window.jsmediatags) {
       return resolve({
@@ -174,4 +174,149 @@ function playTrack(index) {
 function updatePositionState() {
   if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
     if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
-      navigator.media
+      navigator.mediaSession.setPositionState({
+        duration: audio.duration,
+        playbackRate: audio.playbackRate || 1,
+        position: Math.min(audio.currentTime, audio.duration)
+      });
+    }
+  }
+}
+
+async function updateMediaSession(track) {
+  if (!('mediaSession' in navigator)) return;
+
+  let artwork = [];
+  if (track.hasCover) {
+    const coverBlob = await getTrackCover(track.id);
+    if (coverBlob) {
+      const dataUrl = await blobToDataURL(coverBlob);
+      artwork = [{ src: dataUrl, sizes: '512x512', type: coverBlob.type || 'image/jpeg' }];
+    }
+  }
+
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork
+  });
+  navigator.mediaSession.playbackState = 'playing';
+
+  navigator.mediaSession.setActionHandler('play', () => {
+    audio.play();
+    navigator.mediaSession.playbackState = 'playing';
+    updatePositionState();
+  });
+  navigator.mediaSession.setActionHandler('pause', () => {
+    audio.pause();
+    navigator.mediaSession.playbackState = 'paused';
+    updatePositionState();
+  });
+  navigator.mediaSession.setActionHandler('nexttrack', () => {
+    playTrack((currentIndex + 1) % tracks.length);
+  });
+  navigator.mediaSession.setActionHandler('previoustrack', () => {
+    playTrack((currentIndex - 1 + tracks.length) % tracks.length);
+  });
+  navigator.mediaSession.setActionHandler('seekto', (details) => {
+    if (details.fastSeek && 'fastSeek' in audio) {
+      audio.fastSeek(details.seekTime);
+    } else {
+      audio.currentTime = details.seekTime;
+    }
+    updatePositionState();
+  });
+}
+
+// 8. Renderowanie listy pogrupowanej w albumy
+function renderList() {
+  trackListEl.innerHTML = '';
+  let lastAlbum = null;
+
+  tracks.forEach((t, idx) => {
+    if (t.album !== lastAlbum) {
+      lastAlbum = t.album;
+      const header = document.createElement('li');
+      header.textContent = `💿 ${t.album}`;
+      header.style.fontWeight = 'bold';
+      header.style.marginTop = '12px';
+      header.style.opacity = '0.7';
+      header.style.pointerEvents = 'none';
+      trackListEl.appendChild(header);
+    }
+
+    const li = document.createElement('li');
+    const num = t.track < 999 ? `${t.track}. ` : '';
+    li.textContent = `${num}${t.title} — ${t.artist}`;
+    if (idx === currentIndex) li.className = 'active';
+    li.onclick = () => playTrack(idx);
+    trackListEl.appendChild(li);
+  });
+}
+
+// Zdarzenia odtwarzacza
+audio.addEventListener('ended', () => {
+  if (!isSwitching) {
+    playTrack((currentIndex + 1) % tracks.length);
+  }
+});
+
+audio.addEventListener('timeupdate', () => {
+  if (audio.duration) {
+    seekBar.value = (audio.currentTime / audio.duration) * 100;
+    if (!isSwitching && audio.duration - audio.currentTime <= 0.4) {
+      isSwitching = true;
+      playTrack((currentIndex + 1) % tracks.length);
+      setTimeout(() => { isSwitching = false; }, 1500);
+    }
+  }
+});
+
+audio.addEventListener('loadedmetadata', updatePositionState);
+
+audio.addEventListener('play', () => {
+  btnPlay.textContent = '⏸ Pauza';
+  updatePositionState();
+});
+
+audio.addEventListener('pause', () => {
+  btnPlay.textContent = '▶️ Graj';
+  updatePositionState();
+});
+
+seekBar.addEventListener('input', () => {
+  if (audio.duration) {
+    audio.currentTime = (seekBar.value / 100) * audio.duration;
+    updatePositionState();
+  }
+});
+
+btnPlay.onclick = () => {
+  if (currentIndex === -1 && tracks.length > 0) return playTrack(0);
+  audio.paused ? audio.play() : audio.pause();
+};
+
+document.getElementById('btn-next').onclick = () => playTrack((currentIndex + 1) % tracks.length);
+document.getElementById('btn-prev').onclick = () => playTrack((currentIndex - 1 + tracks.length) % tracks.length);
+
+document.getElementById('file-input').onchange = (e) => {
+  if (e.target.files.length) saveFiles(e.target.files);
+};
+
+document.getElementById('btn-clear').onclick = () => {
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  tx.objectStore(STORE_NAME).clear();
+  tx.oncomplete = () => {
+    audio.pause();
+    audio.src = '';
+    currentIndex = -1;
+    nowPlayingEl.textContent = 'Brak utworu';
+    if (coverArtEl) coverArtEl.style.display = 'none';
+    statusEl.textContent = 'Baza wyczyszczona.';
+    loadTrackList();
+  };
+};
+
+// Start
+initDB().then(loadTrackList);
