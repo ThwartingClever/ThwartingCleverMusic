@@ -1,19 +1,37 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
 
-const audio = document.getElementById('audio-player');
 const nowPlayingEl = document.getElementById('now-playing');
 const trackListEl = document.getElementById('track-list');
 const btnPlay = document.getElementById('btn-play');
 const seekBar = document.getElementById('seek-bar');
 const statusEl = document.getElementById('status');
 
+// Dwa odtwarzacze na zmianę (jeden gra, drugi ma już załadowany kolejny utwór)
+let activeAudio = document.getElementById('audio-player');
+let inactiveAudio = document.createElement('audio');
+inactiveAudio.setAttribute('playsinline', '');
+document.body.appendChild(inactiveAudio);
+
+let isSecondUnlocked = false;
 let db;
-let tracks = [];       // Lista metadanych (id, name)
+let tracks = [];
 let currentIndex = -1;
-let currentUrl = null; // URL aktualnego pliku w RAM
-let nextUrl = null;    // Pre-loadowany URL kolejnego pliku
-let nextIndexPreloaded = -1;
+let activeUrl = null;
+let preloadedUrl = null;
+let preloadedIndex = -1;
+
+// Odblokowanie drugiego odtwarzacza przy pierwszym kliknięciu użytkownika
+function unlockSecondAudio() {
+  if (isSecondUnlocked) return;
+  isSecondUnlocked = true;
+  const silentWav = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  inactiveAudio.src = silentWav;
+  inactiveAudio.play().then(() => {
+    inactiveAudio.pause();
+    inactiveAudio.currentTime = 0;
+  }).catch(() => {});
+}
 
 // 1. Inicjalizacja bazy IndexedDB
 function initDB() {
@@ -28,7 +46,7 @@ function initDB() {
     req.onsuccess = (e) => {
       db = e.target.result;
       if (navigator.storage && navigator.storage.persist) {
-        navigator.storage.persist(); // Prośba do iOS o niekasowanie danych
+        navigator.storage.persist();
       }
       resolve();
     };
@@ -36,7 +54,7 @@ function initDB() {
   });
 }
 
-// 2. Zapisywanie plików do IndexedDB (po kolei, bez zapychania RAM)
+// 2. Zapisywanie plików do IndexedDB
 async function saveFiles(fileList) {
   statusEl.textContent = `Zapisywanie ${fileList.length} plików...`;
   for (const file of fileList) {
@@ -54,7 +72,7 @@ async function saveFiles(fileList) {
   await loadTrackList();
 }
 
-// 3. Wczytanie samej listy utworów (bez ładowania całych plików audio do RAM)
+// 3. Wczytanie listy utworów
 function loadTrackList() {
   return new Promise((resolve) => {
     tracks = [];
@@ -73,7 +91,6 @@ function loadTrackList() {
   });
 }
 
-// 4. Pobranie jednego pliku (Blob) z bazy
 function getTrackBlob(id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -83,65 +100,104 @@ function getTrackBlob(id) {
   });
 }
 
-// 5. Pre-loading kolejnego utworu (kluczowe pod iOS w tle)
+// 4. Załadowanie kolejnego utworu do nieaktywnego odtwarzacza
 async function preloadNextTrack() {
   if (tracks.length < 2) return;
   const targetIndex = (currentIndex + 1) % tracks.length;
-  if (targetIndex === nextIndexPreloaded && nextUrl) return;
+  if (targetIndex === preloadedIndex && preloadedUrl) return;
 
-  if (nextUrl) URL.revokeObjectURL(nextUrl);
+  if (preloadedUrl) URL.revokeObjectURL(preloadedUrl);
 
   const blob = await getTrackBlob(tracks[targetIndex].id);
   if (blob) {
-    nextUrl = URL.createObjectURL(blob);
-    nextIndexPreloaded = targetIndex;
+    preloadedUrl = URL.createObjectURL(blob);
+    preloadedIndex = targetIndex;
+    inactiveAudio.src = preloadedUrl;
+    inactiveAudio.load();
   }
 }
 
-// 6. Odtwarzanie utworu
+// 5. Odtwarzanie (natychmiastowa zamiana odtwarzaczy, jeśli utwór jest gotowy)
 async function playTrack(index) {
   if (index < 0 || index >= tracks.length) return;
   currentIndex = index;
 
-  let urlToPlay;
-  // Jeśli utwór był już przygotowany w pamięci, użyj go natychmiast (0 ms opóźnienia)
-  if (index === nextIndexPreloaded && nextUrl) {
-    urlToPlay = nextUrl;
-    nextUrl = null;
-    nextIndexPreloaded = -1;
+  if (index === preloadedIndex && preloadedUrl) {
+    // Zatrzymaj stary, zamień miejscami i natychmiast odpal gotowy
+    activeAudio.pause();
+    if (activeUrl) URL.revokeObjectURL(activeUrl);
+
+    const temp = activeAudio;
+    activeAudio = inactiveAudio;
+    inactiveAudio = temp;
+
+    activeUrl = preloadedUrl;
+    preloadedUrl = null;
+    preloadedIndex = -1;
+
+    activeAudio.play();
   } else {
+    activeAudio.pause();
     const blob = await getTrackBlob(tracks[index].id);
     if (!blob) return;
-    urlToPlay = URL.createObjectURL(blob);
+    if (activeUrl) URL.revokeObjectURL(activeUrl);
+    activeUrl = URL.createObjectURL(blob);
+    activeAudio.src = activeUrl;
+    activeAudio.play();
   }
-
-  // Zwolnij pamięć po poprzednim utworze
-  if (currentUrl) URL.revokeObjectURL(currentUrl);
-  currentUrl = urlToPlay;
-
-  audio.src = currentUrl;
-  await audio.play();
 
   nowPlayingEl.textContent = tracks[index].name;
   btnPlay.textContent = '⏸ Pauza';
   renderList();
   updateMediaSession(tracks[index].name);
-
-  // Od razu przygotuj następny utwór w tle
   preloadNextTrack();
 }
 
-// 7. Ekran blokady i przyciski na słuchawkach
+// 6. Ekran blokady + suwak czasu (seekto i setPositionState)
+function updatePositionState() {
+  if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
+    if (activeAudio.duration && !isNaN(activeAudio.duration) && isFinite(activeAudio.duration)) {
+      navigator.mediaSession.setPositionState({
+        duration: activeAudio.duration,
+        playbackRate: activeAudio.playbackRate || 1,
+        position: Math.min(activeAudio.currentTime, activeAudio.duration)
+      });
+    }
+  }
+}
+
 function updateMediaSession(title) {
   if (!('mediaSession' in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: title,
     artist: 'Biblioteka Offline'
   });
-  navigator.mediaSession.setActionHandler('play', () => audio.play());
-  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-  navigator.mediaSession.setActionHandler('nexttrack', () => playTrack((currentIndex + 1) % tracks.length));
-  navigator.mediaSession.setActionHandler('previoustrack', () => playTrack((currentIndex - 1 + tracks.length) % tracks.length));
+  navigator.mediaSession.playbackState = 'playing';
+
+  navigator.mediaSession.setActionHandler('play', () => {
+    activeAudio.play();
+    navigator.mediaSession.playbackState = 'playing';
+    updatePositionState();
+  });
+  navigator.mediaSession.setActionHandler('pause', () => {
+    activeAudio.pause();
+    navigator.mediaSession.playbackState = 'paused';
+    updatePositionState();
+  });
+  navigator.mediaSession.setActionHandler('nexttrack', () => {
+    playTrack((currentIndex + 1) % tracks.length);
+  });
+  navigator.mediaSession.setActionHandler('previoustrack', () => {
+    playTrack((currentIndex - 1 + tracks.length) % tracks.length);
+  });
+  navigator.mediaSession.setActionHandler('seekto', (details) => {
+    if (details.fastSeek && 'fastSeek' in activeAudio) {
+      activeAudio.fastSeek(details.seekTime);
+    } else {
+      activeAudio.currentTime = details.seekTime;
+    }
+    updatePositionState();
+  });
 }
 
 function renderList() {
@@ -150,36 +206,69 @@ function renderList() {
     const li = document.createElement('li');
     li.textContent = `${idx + 1}. ${t.name}`;
     if (idx === currentIndex) li.className = 'active';
-    li.onclick = () => playTrack(idx);
+    li.onclick = () => {
+      unlockSecondAudio();
+      playTrack(idx);
+    };
     trackListEl.appendChild(li);
   });
 }
 
-// Obsługa zdarzeń
-audio.addEventListener('ended', () => {
-  playTrack((currentIndex + 1) % tracks.length);
+// Podpięcie zdarzeń do OBU odtwarzaczy
+[activeAudio, inactiveAudio].forEach((player) => {
+  player.addEventListener('ended', () => {
+    if (player !== activeAudio) return;
+    playTrack((currentIndex + 1) % tracks.length);
+  });
+
+  player.addEventListener('timeupdate', () => {
+    if (player !== activeAudio) return;
+    if (activeAudio.duration) {
+      seekBar.value = (activeAudio.currentTime / activeAudio.duration) * 100;
+    }
+  });
+
+  player.addEventListener('loadedmetadata', () => {
+    if (player === activeAudio) updatePositionState();
+  });
+
+  player.addEventListener('play', () => {
+    if (player === activeAudio) {
+      btnPlay.textContent = '⏸ Pauza';
+      updatePositionState();
+    }
+  });
+
+  player.addEventListener('pause', () => {
+    if (player === activeAudio) {
+      btnPlay.textContent = '▶️ Graj';
+      updatePositionState();
+    }
+  });
 });
 
-audio.addEventListener('timeupdate', () => {
-  if (audio.duration) {
-    seekBar.value = (audio.currentTime / audio.duration) * 100;
+seekBar.addEventListener('input', () => {
+  if (activeAudio.duration) {
+    activeAudio.currentTime = (seekBar.value / 100) * activeAudio.duration;
+    updatePositionState();
   }
 });
 
-audio.addEventListener('play', () => { btnPlay.textContent = '⏸ Pauza'; });
-audio.addEventListener('pause', () => { btnPlay.textContent = '▶️ Graj'; });
-
-seekBar.addEventListener('input', () => {
-  if (audio.duration) audio.currentTime = (seekBar.value / 100) * audio.duration;
-});
-
 btnPlay.onclick = () => {
+  unlockSecondAudio();
   if (currentIndex === -1 && tracks.length > 0) return playTrack(0);
-  audio.paused ? audio.play() : audio.pause();
+  activeAudio.paused ? activeAudio.play() : activeAudio.pause();
 };
 
-document.getElementById('btn-next').onclick = () => playTrack((currentIndex + 1) % tracks.length);
-document.getElementById('btn-prev').onclick = () => playTrack((currentIndex - 1 + tracks.length) % tracks.length);
+document.getElementById('btn-next').onclick = () => {
+  unlockSecondAudio();
+  playTrack((currentIndex + 1) % tracks.length);
+};
+
+document.getElementById('btn-prev').onclick = () => {
+  unlockSecondAudio();
+  playTrack((currentIndex - 1 + tracks.length) % tracks.length);
+};
 
 document.getElementById('file-input').onchange = (e) => {
   if (e.target.files.length) saveFiles(e.target.files);
@@ -189,8 +278,10 @@ document.getElementById('btn-clear').onclick = () => {
   const tx = db.transaction(STORE_NAME, 'readwrite');
   tx.objectStore(STORE_NAME).clear();
   tx.oncomplete = () => {
-    audio.pause();
-    audio.src = '';
+    activeAudio.pause();
+    inactiveAudio.pause();
+    activeAudio.src = '';
+    inactiveAudio.src = '';
     currentIndex = -1;
     nowPlayingEl.textContent = 'Brak utworu';
     statusEl.textContent = 'Baza wyczyszczona.';
