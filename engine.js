@@ -8,7 +8,8 @@ const coverArtEl = document.getElementById('cover-art');
 const coverPlaceholder = document.getElementById('cover-placeholder');
 const playerBg = document.getElementById('player-bg');
 const btnPlay = document.getElementById('btn-play');
-const seekBar = document.getElementById('seek-bar');
+const seekTouch = document.getElementById('seek-touch');
+const seekFill = document.getElementById('seek-fill');
 const timeCurrentEl = document.getElementById('time-current');
 const timeRemainingEl = document.getElementById('time-remaining');
 const statusEl = document.getElementById('status');
@@ -23,17 +24,63 @@ let db;
 let tracks = [];
 let currentIndex = -1;
 let isSwitching = false;
+let isDraggingSeek = false;
 let currentArtworkUrl = null;
 let libState = { screen: 'root', filter: null };
 
 const SVG_PLAY = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const SVG_PAUSE = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
 
-function updateSeekBarUI(pct) {
+// ================= PASEK POSTĘPU (DOTYKOWY) =================
+function updateSeekUI(pct) {
   const clamped = Math.max(0, Math.min(100, pct || 0));
-  seekBar.value = clamped;
-  seekBar.style.background = `linear-gradient(to right, #ffffff ${clamped}%, rgba(255,255,255,0.22) ${clamped}%)`;
+  seekFill.style.width = `${clamped}%`;
 }
+
+function seekFromClientX(clientX) {
+  const rect = seekTouch.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  updateSeekUI(pct * 100);
+  if (audio.duration && !isNaN(audio.duration)) {
+    audio.currentTime = pct * audio.duration;
+    timeCurrentEl.textContent = formatTime(audio.currentTime);
+    timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
+    updatePositionState();
+  }
+}
+
+seekTouch.addEventListener('pointerdown', (e) => {
+  isDraggingSeek = true;
+  seekTouch.classList.add('dragging');
+  seekTouch.setPointerCapture(e.pointerId);
+  seekFromClientX(e.clientX);
+});
+
+seekTouch.addEventListener('pointermove', (e) => {
+  if (!isDraggingSeek) return;
+  seekFromClientX(e.clientX);
+});
+
+const stopDragging = () => {
+  isDraggingSeek = false;
+  seekTouch.classList.remove('dragging');
+};
+seekTouch.addEventListener('pointerup', stopDragging);
+seekTouch.addEventListener('pointercancel', stopDragging);
+
+// ================= PANELE WYSUWANE =================
+function openSheet(id) {
+  document.getElementById(id).classList.add('open');
+}
+function closeSheet(id) {
+  document.getElementById(id).classList.remove('open');
+}
+document.querySelectorAll('.sheet-close').forEach(btn => {
+  btn.onclick = () => closeSheet(btn.dataset.close);
+});
+document.querySelectorAll('.sheet-backdrop').forEach(bg => {
+  bg.onclick = (e) => { if (e.target === bg) bg.classList.remove('open'); };
+});
 
 // ================= NAWIGACJA ZAKŁADEK =================
 function switchTab(tab) {
@@ -85,6 +132,7 @@ function readTags(file) {
         artist: 'Nieznany wykonawca',
         albumArtist: 'Nieznany wykonawca',
         album: 'Bez albumu',
+        composer: '',
         track: 999,
         cover: null
       });
@@ -102,12 +150,18 @@ function readTags(file) {
           (t.aART && t.aART.data) ||
           t.album_artist ||
           artist;
+        const composer =
+          (t.TCOM && t.TCOM.data) ||
+          (t['©wrt'] && t['©wrt'].data) ||
+          t.composer ||
+          '';
 
         resolve({
           title: t.title || fallbackName,
           artist,
           albumArtist,
           album: t.album || 'Bez albumu',
+          composer: String(composer).trim(),
           track: parseInt(t.track, 10) || 999,
           cover: coverBlob
         });
@@ -117,6 +171,7 @@ function readTags(file) {
         artist: 'Nieznany wykonawca',
         albumArtist: 'Nieznany wykonawca',
         album: 'Bez albumu',
+        composer: '',
         track: 999,
         cover: null
       })
@@ -136,6 +191,7 @@ async function saveFiles(fileList) {
         artist: meta.artist,
         albumArtist: meta.albumArtist,
         album: meta.album,
+        composer: meta.composer,
         track: meta.track,
         cover: meta.cover,
         hasCover: Boolean(meta.cover),
@@ -167,6 +223,7 @@ function loadTrackList() {
           artist,
           albumArtist: v.albumArtist || artist,
           album: v.album || 'Bez albumu',
+          composer: v.composer || '',
           track: v.track || 999,
           hasCover: Boolean(v.hasCover)
         });
@@ -262,7 +319,7 @@ function playTrack(index, openPlayer = false) {
 
   titleEl.textContent = track.title;
   artistEl.textContent = track.artist;
-  updateSeekBarUI(0);
+  updateSeekUI(0);
 
   if (track.hasCover) {
     const coverUrl = `./local-cover/${track.id}`;
@@ -289,8 +346,83 @@ function formatTime(sec) {
   return `${m}:${s}`;
 }
 
+// ================= MENU 3 KROPEK, AUTORZY I KOLEJKA =================
+document.getElementById('btn-more').onclick = () => {
+  if (currentIndex < 0 || !tracks[currentIndex]) return;
+  document.getElementById('more-sheet-title').textContent = tracks[currentIndex].title;
+  openSheet('sheet-more');
+};
+
+document.getElementById('opt-go-album').onclick = () => {
+  const track = tracks[currentIndex];
+  if (!track) return;
+  closeSheet('sheet-more');
+  libState = { screen: 'albums', filter: track.album };
+  switchTab('library');
+};
+
+document.getElementById('opt-go-artist').onclick = () => {
+  const track = tracks[currentIndex];
+  if (!track) return;
+  closeSheet('sheet-more');
+  libState = { screen: 'artists', filter: track.albumArtist };
+  switchTab('library');
+};
+
+document.getElementById('opt-credits').onclick = () => {
+  const track = tracks[currentIndex];
+  if (!track) return;
+  closeSheet('sheet-more');
+  const box = document.getElementById('credits-content');
+  box.innerHTML = `
+    <div class="credits-box">
+      <div class="credits-label">Utwór</div>
+      <div class="credits-value">${track.title}</div>
+    </div>
+    <div class="credits-box">
+      <div class="credits-label">Wykonawca</div>
+      <div class="credits-value">${track.artist}</div>
+    </div>
+    <div class="credits-box">
+      <div class="credits-label">Autorzy / Kompozytor (COMPOSER)</div>
+      <div class="credits-value">${track.composer || 'Brak danych w metadanych pliku'}</div>
+    </div>
+  `;
+  openSheet('sheet-credits');
+};
+
+document.getElementById('btn-queue').onclick = () => {
+  const container = document.getElementById('queue-content');
+  container.innerHTML = '';
+
+  if (tracks.length === 0 || currentIndex < 0) {
+    container.innerHTML = '<p style="color:rgba(255,255,255,0.45);">Brak utworów w kolejce.</p>';
+    openSheet('sheet-queue');
+    return;
+  }
+
+  const nowLabel = document.createElement('div');
+  nowLabel.className = 'queue-section-label';
+  nowLabel.textContent = 'Teraz odtwarzane';
+  container.appendChild(nowLabel);
+  renderTrackItems([{ track: tracks[currentIndex], index: currentIndex }], container, () => closeSheet('sheet-queue'));
+
+  const nextLabel = document.createElement('div');
+  nextLabel.className = 'queue-section-label';
+  nextLabel.textContent = 'Następne w kolejce';
+  container.appendChild(nextLabel);
+
+  const upcoming = [];
+  for (let i = 1; i < tracks.length; i++) {
+    const idx = (currentIndex + i) % tracks.length;
+    upcoming.push({ track: tracks[idx], index: idx });
+  }
+  renderTrackItems(upcoming, container, () => closeSheet('sheet-queue'));
+  openSheet('sheet-queue');
+};
+
 // ================= BIBLIOTEKA =================
-function renderTrackItems(list, container) {
+function renderTrackItems(list, container, onPick) {
   const ul = document.createElement('ul');
   ul.className = 'item-list';
   list.forEach(({ track, index }) => {
@@ -300,7 +432,10 @@ function renderTrackItems(list, container) {
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
     li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>`;
-    li.onclick = () => playTrack(index, true);
+    li.onclick = () => {
+      playTrack(index, !onPick);
+      if (onPick) onPick();
+    };
     ul.appendChild(li);
   });
   container.appendChild(ul);
@@ -353,9 +488,7 @@ function renderLibrary() {
     if (!libState.filter) {
       libTitle.textContent = 'Albumy';
       const albums = new Map();
-      tracks.forEach(t => {
-        if (!albums.has(t.album)) albums.set(t.album, t);
-      });
+      tracks.forEach(t => { if (!albums.has(t.album)) albums.set(t.album, t); });
       const ul = document.createElement('ul');
       ul.className = 'item-list';
       albums.forEach((sample, albumName) => {
@@ -428,10 +561,11 @@ audio.addEventListener('ended', () => {
 
 audio.addEventListener('timeupdate', () => {
   if (audio.duration) {
-    const pct = (audio.currentTime / audio.duration) * 100;
-    updateSeekBarUI(pct);
-    timeCurrentEl.textContent = formatTime(audio.currentTime);
-    timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
+    if (!isDraggingSeek) {
+      updateSeekUI((audio.currentTime / audio.duration) * 100);
+      timeCurrentEl.textContent = formatTime(audio.currentTime);
+      timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
+    }
     if (!isSwitching && audio.duration - audio.currentTime <= 0.4) {
       isSwitching = true;
       playTrack((currentIndex + 1) % tracks.length);
@@ -446,14 +580,6 @@ audio.addEventListener('playing', () => {
 });
 audio.addEventListener('play', () => { btnPlay.innerHTML = SVG_PAUSE; updatePositionState(); });
 audio.addEventListener('pause', () => { btnPlay.innerHTML = SVG_PLAY; updatePositionState(); });
-
-seekBar.addEventListener('input', () => {
-  updateSeekBarUI(parseFloat(seekBar.value));
-  if (audio.duration) {
-    audio.currentTime = (seekBar.value / 100) * audio.duration;
-    updatePositionState();
-  }
-});
 
 btnPlay.onclick = () => {
   if (currentIndex === -1 && tracks.length > 0) return playTrack(0);
@@ -480,7 +606,7 @@ document.getElementById('btn-clear').onclick = () => {
     coverArtEl.style.display = 'none';
     coverPlaceholder.style.display = 'block';
     playerBg.style.backgroundImage = 'none';
-    updateSeekBarUI(0);
+    updateSeekUI(0);
     statusEl.textContent = 'Baza wyczyszczona.';
     loadTrackList();
   };
