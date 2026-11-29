@@ -29,6 +29,12 @@ let libState = { screen: 'root', filter: null };
 const SVG_PLAY = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const SVG_PAUSE = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
 
+function updateSeekBarUI(pct) {
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  seekBar.value = clamped;
+  seekBar.style.background = `linear-gradient(to right, #ffffff ${clamped}%, rgba(255,255,255,0.22) ${clamped}%)`;
+}
+
 // ================= NAWIGACJA ZAKŁADEK =================
 function switchTab(tab) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -40,7 +46,15 @@ function switchTab(tab) {
 }
 
 document.querySelectorAll('.nav-item').forEach(btn => {
-  btn.onclick = () => switchTab(btn.dataset.tab);
+  btn.onclick = () => {
+    const tab = btn.dataset.tab;
+    if (tab === 'library' && document.getElementById('view-library').classList.contains('active')) {
+      libState = { screen: 'root', filter: null };
+      renderLibrary();
+      return;
+    }
+    switchTab(tab);
+  };
 });
 
 // ================= BAZA DANYCH =================
@@ -66,7 +80,14 @@ function readTags(file) {
   const fallbackName = file.name.replace(/\.[^/.]+$/, '');
   return new Promise((resolve) => {
     if (!window.jsmediatags) {
-      return resolve({ title: fallbackName, artist: 'Nieznany wykonawca', album: 'Bez albumu', track: 999, cover: null });
+      return resolve({
+        title: fallbackName,
+        artist: 'Nieznany wykonawca',
+        albumArtist: 'Nieznany wykonawca',
+        album: 'Bez albumu',
+        track: 999,
+        cover: null
+      });
     }
     window.jsmediatags.read(file, {
       onSuccess: (tag) => {
@@ -75,15 +96,30 @@ function readTags(file) {
         if (t.picture) {
           coverBlob = new Blob([new Uint8Array(t.picture.data)], { type: t.picture.format || 'image/jpeg' });
         }
+        const artist = t.artist || 'Nieznany wykonawca';
+        const albumArtist =
+          (t.TPE2 && t.TPE2.data) ||
+          (t.aART && t.aART.data) ||
+          t.album_artist ||
+          artist;
+
         resolve({
           title: t.title || fallbackName,
-          artist: t.artist || 'Nieznany wykonawca',
+          artist,
+          albumArtist,
           album: t.album || 'Bez albumu',
           track: parseInt(t.track, 10) || 999,
           cover: coverBlob
         });
       },
-      onError: () => resolve({ title: fallbackName, artist: 'Nieznany wykonawca', album: 'Bez albumu', track: 999, cover: null })
+      onError: () => resolve({
+        title: fallbackName,
+        artist: 'Nieznany wykonawca',
+        albumArtist: 'Nieznany wykonawca',
+        album: 'Bez albumu',
+        track: 999,
+        cover: null
+      })
     });
   });
 }
@@ -98,6 +134,7 @@ async function saveFiles(fileList) {
       tx.objectStore(STORE_NAME).add({
         title: meta.title,
         artist: meta.artist,
+        albumArtist: meta.albumArtist,
         album: meta.album,
         track: meta.track,
         cover: meta.cover,
@@ -123,10 +160,12 @@ function loadTrackList() {
       const cursor = e.target.result;
       if (cursor) {
         const v = cursor.value;
+        const artist = v.artist || 'Nieznany wykonawca';
         tracks.push({
           id: v.id,
           title: v.title || v.name || 'Bez tytułu',
-          artist: v.artist || 'Nieznany wykonawca',
+          artist,
+          albumArtist: v.albumArtist || artist,
           album: v.album || 'Bez albumu',
           track: v.track || 999,
           hasCover: Boolean(v.hasCover)
@@ -223,6 +262,7 @@ function playTrack(index, openPlayer = false) {
 
   titleEl.textContent = track.title;
   artistEl.textContent = track.artist;
+  updateSeekBarUI(0);
 
   if (track.hasCover) {
     const coverUrl = `./local-cover/${track.id}`;
@@ -323,7 +363,7 @@ function renderLibrary() {
         const thumb = sample.hasCover
           ? `<img class="item-thumb" src="./local-cover/${sample.id}" alt="">`
           : `<div class="item-thumb"></div>`;
-        li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${albumName}</div><div class="item-sub">${sample.artist}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
+        li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${albumName}</div><div class="item-sub">${sample.albumArtist}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
         li.onclick = () => { libState.filter = albumName; renderLibrary(); };
         ul.appendChild(li);
       });
@@ -336,7 +376,7 @@ function renderLibrary() {
   } else if (libState.screen === 'artists') {
     if (!libState.filter) {
       libTitle.textContent = 'Wykonawcy';
-      const artists = [...new Set(tracks.map(t => t.artist))].sort();
+      const artists = [...new Set(tracks.map(t => t.albumArtist))].sort((a, b) => a.localeCompare(b));
       const ul = document.createElement('ul');
       ul.className = 'item-list';
       artists.forEach(artistName => {
@@ -348,7 +388,7 @@ function renderLibrary() {
       libContent.appendChild(ul);
     } else {
       libTitle.textContent = libState.filter;
-      const filtered = tracks.map((track, index) => ({ track, index })).filter(x => x.track.artist === libState.filter);
+      const filtered = tracks.map((track, index) => ({ track, index })).filter(x => x.track.albumArtist === libState.filter);
       renderTrackItems(filtered, libContent);
     }
   }
@@ -373,6 +413,7 @@ function renderSearch() {
       !q ||
       track.title.toLowerCase().includes(q) ||
       track.artist.toLowerCase().includes(q) ||
+      track.albumArtist.toLowerCase().includes(q) ||
       track.album.toLowerCase().includes(q)
     );
   renderTrackItems(list, searchResults);
@@ -387,7 +428,8 @@ audio.addEventListener('ended', () => {
 
 audio.addEventListener('timeupdate', () => {
   if (audio.duration) {
-    seekBar.value = (audio.currentTime / audio.duration) * 100;
+    const pct = (audio.currentTime / audio.duration) * 100;
+    updateSeekBarUI(pct);
     timeCurrentEl.textContent = formatTime(audio.currentTime);
     timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
     if (!isSwitching && audio.duration - audio.currentTime <= 0.4) {
@@ -406,6 +448,7 @@ audio.addEventListener('play', () => { btnPlay.innerHTML = SVG_PAUSE; updatePosi
 audio.addEventListener('pause', () => { btnPlay.innerHTML = SVG_PLAY; updatePositionState(); });
 
 seekBar.addEventListener('input', () => {
+  updateSeekBarUI(parseFloat(seekBar.value));
   if (audio.duration) {
     audio.currentTime = (seekBar.value / 100) * audio.duration;
     updatePositionState();
@@ -437,6 +480,7 @@ document.getElementById('btn-clear').onclick = () => {
     coverArtEl.style.display = 'none';
     coverPlaceholder.style.display = 'block';
     playerBg.style.backgroundImage = 'none';
+    updateSeekBarUI(0);
     statusEl.textContent = 'Baza wyczyszczona.';
     loadTrackList();
   };
