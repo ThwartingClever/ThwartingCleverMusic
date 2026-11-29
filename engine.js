@@ -3,6 +3,7 @@ const STORE_NAME = 'tracks';
 
 const audio = document.getElementById('audio-player');
 const nowPlayingEl = document.getElementById('now-playing');
+const coverArtEl = document.getElementById('cover-art');
 const trackListEl = document.getElementById('track-list');
 const btnPlay = document.getElementById('btn-play');
 const seekBar = document.getElementById('seek-bar');
@@ -34,25 +35,68 @@ function initDB() {
   });
 }
 
-// 2. Zapisywanie plików do IndexedDB
+// 2. Odczyt tagów i okładki z pliku
+function readTags(file) {
+  const fallbackName = file.name.replace(/\.[^/.]+$/, '');
+  return new Promise((resolve) => {
+    if (!window.jsmediatags) {
+      return resolve({ title: fallbackName, artist: 'Nieznany wykonawca', album: 'Bez albumu', track: 999, cover: null });
+    }
+    window.jsmediatags.read(file, {
+      onSuccess: (tag) => {
+        const t = tag.tags || {};
+        let coverBlob = null;
+        if (t.picture) {
+          const bytes = new Uint8Array(t.picture.data);
+          coverBlob = new Blob([bytes], { type: t.picture.format || 'image/jpeg' });
+        }
+        resolve({
+          title: t.title || fallbackName,
+          artist: t.artist || 'Nieznany wykonawca',
+          album: t.album || 'Bez albumu',
+          track: parseInt(t.track, 10) || 999,
+          cover: coverBlob
+        });
+      },
+      onError: () => resolve({
+        title: fallbackName,
+        artist: 'Nieznany wykonawca',
+        album: 'Bez albumu',
+        track: 999,
+        cover: null
+      })
+    });
+  });
+}
+
+// 3. Zapisywanie plików wraz z metadanymi i okładką
 async function saveFiles(fileList) {
-  statusEl.textContent = `Zapisywanie ${fileList.length} plików...`;
+  statusEl.textContent = `Odczytywanie tagów i zapisywanie (${fileList.length} plików)...`;
+  let count = 0;
   for (const file of fileList) {
+    const meta = await readTags(file);
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).add({
-        name: file.name.replace(/\.[^/.]+$/, ''),
+        title: meta.title,
+        artist: meta.artist,
+        album: meta.album,
+        track: meta.track,
+        cover: meta.cover,
+        hasCover: Boolean(meta.cover),
         blob: file
       });
       tx.oncomplete = resolve;
       tx.onerror = reject;
     });
+    count++;
+    statusEl.textContent = `Zapisano ${count} / ${fileList.length}...`;
   }
   statusEl.textContent = `Dodano ${fileList.length} utworów.`;
   await loadTrackList();
 }
 
-// 3. Wczytanie listy utworów
+// 4. Wczytanie listy i sortowanie: Album -> Numer utworu
 function loadTrackList() {
   return new Promise((resolve) => {
     tracks = [];
@@ -61,9 +105,18 @@ function loadTrackList() {
     req.onsuccess = (e) => {
       const cursor = e.target.result;
       if (cursor) {
-        tracks.push({ id: cursor.value.id, name: cursor.value.name });
+        const v = cursor.value;
+        tracks.push({
+          id: v.id,
+          title: v.title || v.name || 'Bez tytułu',
+          artist: v.artist || 'Nieznany wykonawca',
+          album: v.album || 'Bez albumu',
+          track: v.track || 999,
+          hasCover: Boolean(v.hasCover)
+        });
         cursor.continue();
       } else {
+        tracks.sort((a, b) => a.album.localeCompare(b.album) || a.track - b.track);
         renderList();
         resolve();
       }
@@ -71,21 +124,29 @@ function loadTrackList() {
   });
 }
 
-// 4. Odtwarzanie przez wirtualny adres z Service Workera (bez blob:)
+// 5. Odtwarzanie
 function playTrack(index) {
   if (index < 0 || index >= tracks.length) return;
   currentIndex = index;
+  const track = tracks[index];
 
-  audio.src = `./local-track/${tracks[index].id}`;
+  audio.src = `./local-track/${track.id}`;
   audio.play().catch(() => {});
 
-  nowPlayingEl.textContent = tracks[index].name;
+  nowPlayingEl.textContent = `${track.title} — ${track.artist}`;
+  if (track.hasCover && coverArtEl) {
+    coverArtEl.src = `./local-cover/${track.id}`;
+    coverArtEl.style.display = 'block';
+  } else if (coverArtEl) {
+    coverArtEl.style.display = 'none';
+  }
+
   btnPlay.textContent = '⏸ Pauza';
   renderList();
-  updateMediaSession(tracks[index].name);
+  updateMediaSession(track);
 }
 
-// 5. Ekran blokady i suwak przewijania
+// 6. Ekran blokady z okładką i metadanymi
 function updatePositionState() {
   if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
     if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
@@ -98,11 +159,17 @@ function updatePositionState() {
   }
 }
 
-function updateMediaSession(title) {
+function updateMediaSession(track) {
   if (!('mediaSession' in navigator)) return;
+  const artwork = track.hasCover
+    ? [{ src: new URL(`./local-cover/${track.id}`, location.href).href, sizes: '512x512', type: 'image/jpeg' }]
+    : [];
+
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: title,
-    artist: 'Biblioteka Offline'
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork
   });
   navigator.mediaSession.playbackState = 'playing';
 
@@ -132,11 +199,26 @@ function updateMediaSession(title) {
   });
 }
 
+// 7. Renderowanie listy pogrupowanej w albumy
 function renderList() {
   trackListEl.innerHTML = '';
+  let lastAlbum = null;
+
   tracks.forEach((t, idx) => {
+    if (t.album !== lastAlbum) {
+      lastAlbum = t.album;
+      const header = document.createElement('li');
+      header.textContent = `💿 ${t.album}`;
+      header.style.fontWeight = 'bold';
+      header.style.marginTop = '12px';
+      header.style.opacity = '0.7';
+      header.style.pointerEvents = 'none';
+      trackListEl.appendChild(header);
+    }
+
     const li = document.createElement('li');
-    li.textContent = `${idx + 1}. ${t.name}`;
+    const num = t.track < 999 ? `${t.track}. ` : '';
+    li.textContent = `${num}${t.title} — ${t.artist}`;
     if (idx === currentIndex) li.className = 'active';
     li.onclick = () => playTrack(idx);
     trackListEl.appendChild(li);
@@ -153,8 +235,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('timeupdate', () => {
   if (audio.duration) {
     seekBar.value = (audio.currentTime / audio.duration) * 100;
-    // Przełącz 0.4s przed końcem, zanim iOS zamknie sesję audio
-    if (!isSwitching && audio.duration - audio.currentTime <= 0.3) {
+    if (!isSwitching && audio.duration - audio.currentTime <= 0.4) {
       isSwitching = true;
       playTrack((currentIndex + 1) % tracks.length);
       setTimeout(() => { isSwitching = false; }, 1500);
@@ -201,6 +282,7 @@ document.getElementById('btn-clear').onclick = () => {
     audio.src = '';
     currentIndex = -1;
     nowPlayingEl.textContent = 'Brak utworu';
+    if (coverArtEl) coverArtEl.style.display = 'none';
     statusEl.textContent = 'Baza wyczyszczona.';
     loadTrackList();
   };
