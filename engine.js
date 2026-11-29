@@ -205,9 +205,10 @@ async function updateMediaSession(track) {
     const coverBlob = await getTrackCover(track.id);
     if (coverBlob) {
       const dataUrl = await blobToDataURL(coverBlob);
-      artwork = [{ src: dataUrl, sizes: '512x512', type: coverBlob.type || 'image/jpeg' }];
+      if (dataUrl) {
+        artwork = [{ src: dataUrl, sizes: '512x512', type: 'image/jpeg' }];
+      }
     }
-  }
 
   navigator.mediaSession.metadata = new MediaMetadata({
     title: track.title,
