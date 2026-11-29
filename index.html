@@ -2,100 +2,458 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
   <title>Mój Odtwarzacz</title>
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #121212;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+      background: #000;
       color: #fff;
       margin: 0;
-      padding: 20px;
-      padding-top: max(20px, env(safe-area-inset-top));
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
     }
+
     #app-version {
       position: fixed;
-      top: max(8px, env(safe-area-inset-top));
+      top: max(6px, env(safe-area-inset-top));
       right: 12px;
-      font-size: 12px;
-      color: #666;
+      font-size: 11px;
+      color: rgba(255,255,255,0.35);
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    /* Widoki (zakładki) */
+    .view {
+      display: none;
+      min-height: 100vh;
+      padding: max(20px, env(safe-area-inset-top)) 20px 115px 20px;
+    }
+    .view.active { display: block; }
+
+    /* Placeholder dla Ekran główny / Nowości */
+    .placeholder-view {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 75vh;
+      color: rgba(255,255,255,0.4);
+      text-align: center;
+    }
+
+    /* ================= EKRAN ODTWARZANIA ================= */
+    #view-player {
+      position: relative;
+      overflow: hidden;
+      padding-top: max(16px, env(safe-area-inset-top));
+    }
+    #player-bg {
+      position: fixed;
+      inset: -40px;
+      background-size: cover;
+      background-position: center;
+      filter: blur(55px) brightness(0.45) saturate(1.4);
+      z-index: -1;
+      transition: background-image 0.5s ease;
+    }
+    .player-grabber {
+      width: 38px;
+      height: 5px;
+      background: rgba(255,255,255,0.28);
+      border-radius: 3px;
+      margin: 0 auto 28px auto;
+    }
+    .player-cover-wrap {
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto 32px auto;
+      border-radius: 14px;
+      overflow: hidden;
+      background: rgba(255,255,255,0.08);
+      box-shadow: 0 22px 50px rgba(0,0,0,0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     #cover-art {
-      width: 160px;
-      height: 160px;
+      width: 100%;
+      height: 100%;
       object-fit: cover;
-      border-radius: 10px;
       display: none;
-      margin-bottom: 10px;
     }
-    .controls {
-      display: flex;
-      gap: 10px;
-      margin: 15px 0;
+    #cover-placeholder {
+      font-size: 64px;
+      opacity: 0.25;
     }
-    button {
-      padding: 10px 16px;
-      font-size: 16px;
-      border: none;
-      border-radius: 8px;
-      background: #2a2a2a;
-      color: #fff;
-      cursor: pointer;
+    .player-meta {
+      max-width: 340px;
+      margin: 0 auto 22px auto;
+    }
+    #now-playing-title {
+      font-size: 21px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #now-playing-artist {
+      font-size: 17px;
+      color: rgba(255,255,255,0.65);
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .seek-wrap {
+      max-width: 340px;
+      margin: 0 auto 26px auto;
     }
     #seek-bar {
+      -webkit-appearance: none;
       width: 100%;
-      margin: 10px 0;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.25);
+      outline: none;
     }
-    #track-list {
-      list-style: none;
-      padding: 0;
-      margin-top: 20px;
-    }
-    #track-list li {
-      padding: 10px;
-      border-bottom: 1px solid #222;
+    #seek-bar::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
       cursor: pointer;
     }
-    #track-list li.active {
-      color: #1db954;
-      font-weight: bold;
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: rgba(255,255,255,0.5);
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .player-controls {
+      max-width: 280px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ctrl-btn {
+      background: none;
+      border: none;
+      color: #fff;
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .ctrl-btn:active { transform: scale(0.88); opacity: 0.7; }
+
+    /* ================= BIBLIOTEKA ================= */
+    .lib-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-top: 8px;
+    }
+    .lib-header h1 {
+      font-size: 32px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .lib-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .pill-btn {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: none;
+      border-radius: 18px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .back-btn {
+      background: none;
+      border: none;
+      color: #fa2d48;
+      font-size: 16px;
+      font-weight: 500;
+      padding: 4px 0 12px 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
     }
     #status {
       font-size: 13px;
-      color: #aaa;
-      margin-top: 10px;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 10px;
+    }
+    .menu-list, .item-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .menu-list li {
+      display: flex;
+      align-items: center;
+      padding: 14px 4px;
+      border-bottom: 0.5px solid rgba(255,255,255,0.14);
+      font-size: 19px;
+      cursor: pointer;
+    }
+    .menu-list li svg {
+      width: 22px;
+      height: 22px;
+      margin-right: 14px;
+      color: #fff;
+      opacity: 0.9;
+    }
+    .menu-list li .chevron {
+      margin-left: auto;
+      color: rgba(255,255,255,0.3);
+      font-size: 16px;
+    }
+    .item-list li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 4px;
+      border-bottom: 0.5px solid rgba(255,255,255,0.12);
+      cursor: pointer;
+    }
+    .item-list li.active .item-title { color: #fa2d48; }
+    .item-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #1c1c1e;
+      flex-shrink: 0;
+    }
+    .item-info { min-width: 0; flex: 1; }
+    .item-title {
+      font-size: 16px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-sub {
+      font-size: 13px;
+      color: rgba(255,255,255,0.55);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    /* ================= WYSZUKIWARKA ================= */
+    #search-input {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: none;
+      background: #1c1c1e;
+      color: #fff;
+      font-size: 16px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+
+    /* ================= DOLNY PASEK LIQUID GLASS ================= */
+    .glass-nav {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      height: 64px;
+      border-radius: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 8px;
+      z-index: 100;
+
+      /* Efekt Liquid Glass */
+      background: linear-gradient(
+        180deg,
+        rgba(48, 48, 54, 0.55) 0%,
+        rgba(22, 22, 26, 0.72) 100%
+      );
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .nav-item {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 22px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .nav-item svg { width: 23px; height: 23px; }
+    .nav-item.active {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .nav-item[data-tab="player"].active {
+      color: #4da3ff;
     }
   </style>
 </head>
 <body>
-  <div id="app-version">v12</div>
-
-  <img id="cover-art" alt="Okładka">
-  <h2 id="now-playing">Brak utworu</h2>
-
+  <div id="app-version">v13</div>
   <audio id="audio-player" playsinline></audio>
+  <input type="file" id="file-input" multiple style="display:none;">
 
-  <input type="range" id="seek-bar" min="0" max="100" value="0">
+  <!-- 1. EKRAN GŁÓWNY -->
+  <section id="view-home" class="view">
+    <div class="placeholder-view">
+      <h2>Ekran główny</h2>
+      <p>Na razie nic tu nie ma</p>
+    </div>
+  </section>
 
-  <div class="controls">
-    <button id="btn-prev">⏮</button>
-    <button id="btn-play">▶️ Graj</button>
-    <button id="btn-next">⏭</button>
-  </div>
+  <!-- 2. NOWOŚCI -->
+  <section id="view-new" class="view">
+    <div class="placeholder-view">
+      <h2>Nowości</h2>
+      <p>Na razie nic tu nie ma</p>
+    </div>
+  </section>
 
-  <div>
-    <input type="file" id="file-input" multiple>
-    <button id="btn-clear">🗑 Wyczyść bazę</button>
-  </div>
+  <!-- 3. ODTWARZANIE -->
+  <section id="view-player" class="view active">
+    <div id="player-bg"></div>
+    <div class="player-grabber"></div>
 
-  <div id="status"></div>
-  <ul id="track-list"></ul>
+    <div class="player-cover-wrap">
+      <img id="cover-art" alt="Okładka">
+      <div id="cover-placeholder">♪</div>
+    </div>
+
+    <div class="player-meta">
+      <h2 id="now-playing-title">Nie odtwarzam</h2>
+      <p id="now-playing-artist">Wybierz utwór z Biblioteki</p>
+    </div>
+
+    <div class="seek-wrap">
+      <input type="range" id="seek-bar" min="0" max="100" value="0">
+      <div class="time-row">
+        <span id="time-current">0:00</span>
+        <span id="time-remaining">-0:00</span>
+      </div>
+    </div>
+
+    <div class="player-controls">
+      <button class="ctrl-btn" id="btn-prev" aria-label="Poprzedni">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/>
+        </svg>
+      </button>
+      <button class="ctrl-btn" id="btn-play" aria-label="Odtwarzaj / Pauza">
+        <svg id="icon-play" width="44" height="44" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z"/>
+        </svg>
+      </button>
+      <button class="ctrl-btn" id="btn-next" aria-label="Następny">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- 4. BIBLIOTEKA -->
+  <section id="view-library" class="view">
+    <div class="lib-header">
+      <h1 id="lib-title">Biblioteka</h1>
+      <div class="lib-actions">
+        <button class="pill-btn" id="btn-add">+ Dodaj</button>
+        <button class="pill-btn" id="btn-clear">🗑</button>
+      </div>
+    </div>
+    <div id="status"></div>
+    <button class="back-btn" id="lib-back" style="display:none;">‹ Biblioteka</button>
+    <div id="lib-content"></div>
+  </section>
+
+  <!-- 5. SZUKAJ -->
+  <section id="view-search" class="view">
+    <div class="lib-header">
+      <h1>Szukaj</h1>
+    </div>
+    <input type="search" id="search-input" placeholder="Utwory, wykonawcy, albumy...">
+    <ul id="search-results" class="item-list"></ul>
+  </section>
+
+  <!-- DOLNY PASEK LIQUID GLASS -->
+  <nav class="glass-nav">
+    <button class="nav-item" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+      <span>Ekran główny</span>
+    </button>
+    <button class="nav-item" data-tab="new">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
+      <span>Nowości</span>
+    </button>
+    <button class="nav-item active" data-tab="player">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+        <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>
+      </svg>
+      <span>Odtwarzanie</span>
+    </button>
+    <button class="nav-item" data-tab="library">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4.5a2.5 2.5 0 1 1-1.5-2.29V7h5.5v4z"/></svg>
+      <span>Biblioteka</span>
+    </button>
+    <button class="nav-item" data-tab="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+      </svg>
+      <span>Szukaj</span>
+    </button>
+  </nav>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
   <script src="engine.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+</body>
+</html>
