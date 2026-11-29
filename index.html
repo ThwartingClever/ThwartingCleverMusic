@@ -285,12 +285,13 @@
       color: #fff;
       line-height: 1.4;
     }
-    .queue-section-label {
+    .queue-section-label, .lib-section-label {
       font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.6px;
       color: rgba(255,255,255,0.45);
-      margin: 12px 0 6px 0;
+      margin: 16px 0 8px 0;
+      font-weight: 600;
     }
 
     /* ================= BIBLIOTEKA ================= */
@@ -336,6 +337,7 @@
       font-size: 13px;
       color: rgba(255,255,255,0.55);
       margin-bottom: 10px;
+      min-height: 0;
     }
     .menu-list, .item-list {
       list-style: none;
@@ -471,16 +473,41 @@
     }
 
     /* ================= WYSZUKIWARKA ================= */
+    .search-wrap {
+      position: relative;
+      margin-bottom: 16px;
+    }
     #search-input {
       width: 100%;
-      padding: 12px 16px;
+      padding: 12px 42px 12px 16px;
       border-radius: 12px;
       border: none;
       background: #1c1c1e;
       color: #fff;
       font-size: 16px;
       outline: none;
-      margin-bottom: 16px;
+    }
+    #search-input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    #search-clear {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
     }
 
     /* ================= DOLNY PASEK LIQUID GLASS ================= */
@@ -538,7 +565,7 @@
   </style>
 </head>
 <body>
-  <div id="app-version">v16</div>
+  <div id="app-version">v17</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -638,7 +665,10 @@
     <div class="lib-header">
       <h1>Szukaj</h1>
     </div>
-    <input type="search" id="search-input" placeholder="Utwory, wykonawcy, albumy...">
+    <div class="search-wrap">
+      <input type="search" id="search-input" placeholder="Utwory, wykonawcy, albumy...">
+      <button id="search-clear" aria-label="Wyczyść">✕</button>
+    </div>
     <ul id="search-results" class="item-list"></ul>
   </section>
 
@@ -653,6 +683,7 @@
         <li id="opt-go-album">💿 Idź do albumu</li>
         <li id="opt-go-artist">🎤 Idź do artysty</li>
         <li id="opt-credits">✍️ Pokaż autorów</li>
+        <li id="opt-toggle-single">🎵 Oznacz jako singiel</li>
       </ul>
     </div>
   </div>
