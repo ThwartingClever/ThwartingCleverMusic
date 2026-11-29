@@ -13,6 +13,7 @@ let db;
 let tracks = [];
 let currentIndex = -1;
 let isSwitching = false;
+let currentArtworkUrl = null;
 
 // 1. Inicjalizacja bazy IndexedDB
 function initDB() {
@@ -130,7 +131,7 @@ function loadTrackList() {
   });
 }
 
-// 5. Pomocnicze funkcje do okładki na ekranie blokady
+// 5. Pomocnicze funkcje do okładki na ekranie blokady (blob: URL 512x512)
 function getTrackCover(id) {
   return new Promise((resolve) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -140,25 +141,26 @@ function getTrackCover(id) {
   });
 }
 
-function blobToDataURL(blob) {
+function resizeCoverToBlobUrl(blob) {
   return new Promise((resolve) => {
     const img = new Image();
-    const url = URL.createObjectURL(blob);
+    const tempUrl = URL.createObjectURL(blob);
     img.onload = () => {
       const size = 512;
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.85));
+      canvas.getContext('2d').drawImage(img, 0, 0, size, size);
+      URL.revokeObjectURL(tempUrl);
+      canvas.toBlob((resized) => {
+        resolve(resized ? URL.createObjectURL(resized) : null);
+      }, 'image/jpeg', 0.85);
     };
     img.onerror = () => {
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(tempUrl);
       resolve(null);
     };
-    img.src = url;
+    img.src = tempUrl;
   });
 }
 
@@ -184,7 +186,7 @@ function playTrack(index) {
   updateMediaSession(track);
 }
 
-// 7. Ekran blokady z okładką (Data URL) i suwakiem
+// 7. Ekran blokady z okładką i suwakiem
 function updatePositionState() {
   if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
     if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
@@ -198,17 +200,19 @@ function updatePositionState() {
 }
 
 async function updateMediaSession(track) {
-  if (!('mediaSession' in navigator)) return;
+  if (!('mediaSession' in navigator) || !track) return;
 
   let artwork = [];
   if (track.hasCover) {
     const coverBlob = await getTrackCover(track.id);
     if (coverBlob) {
-      const dataUrl = await blobToDataURL(coverBlob);
-      if (dataUrl) {
-        artwork = [{ src: dataUrl, sizes: '512x512', type: 'image/jpeg' }];
+      if (currentArtworkUrl) URL.revokeObjectURL(currentArtworkUrl);
+      currentArtworkUrl = await resizeCoverToBlobUrl(coverBlob);
+      if (currentArtworkUrl) {
+        artwork = [{ src: currentArtworkUrl, sizes: '512x512', type: 'image/jpeg' }];
       }
     }
+  }
 
   navigator.mediaSession.metadata = new MediaMetadata({
     title: track.title,
@@ -289,6 +293,12 @@ audio.addEventListener('timeupdate', () => {
 });
 
 audio.addEventListener('loadedmetadata', updatePositionState);
+
+audio.addEventListener('playing', () => {
+  if (currentIndex >= 0 && tracks[currentIndex]) {
+    updateMediaSession(tracks[currentIndex]);
+  }
+});
 
 audio.addEventListener('play', () => {
   btnPlay.textContent = '⏸ Pauza';
