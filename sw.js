@@ -1,4 +1,4 @@
-const CACHE = 'player-shell-v6';
+const CACHE = 'player-shell-v7';
 const ASSETS = ['./', './index.html', './engine.js', './manifest.json'];
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
