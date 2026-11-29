@@ -1,37 +1,19 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
 
+const audio = document.getElementById('audio-player');
 const nowPlayingEl = document.getElementById('now-playing');
 const trackListEl = document.getElementById('track-list');
 const btnPlay = document.getElementById('btn-play');
 const seekBar = document.getElementById('seek-bar');
 const statusEl = document.getElementById('status');
 
-// Dwa odtwarzacze na zmianę (jeden gra, drugi ma już załadowany kolejny utwór)
-let activeAudio = document.getElementById('audio-player');
-let inactiveAudio = document.createElement('audio');
-inactiveAudio.setAttribute('playsinline', '');
-document.body.appendChild(inactiveAudio);
-
-let isSecondUnlocked = false;
 let db;
 let tracks = [];
 let currentIndex = -1;
-let activeUrl = null;
+let currentUrl = null;
 let preloadedUrl = null;
 let preloadedIndex = -1;
-
-// Odblokowanie drugiego odtwarzacza przy pierwszym kliknięciu użytkownika
-function unlockSecondAudio() {
-  if (isSecondUnlocked) return;
-  isSecondUnlocked = true;
-  const silentWav = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-  inactiveAudio.src = silentWav;
-  inactiveAudio.play().then(() => {
-    inactiveAudio.pause();
-    inactiveAudio.currentTime = 0;
-  }).catch(() => {});
-}
 
 // 1. Inicjalizacja bazy IndexedDB
 function initDB() {
@@ -100,52 +82,66 @@ function getTrackBlob(id) {
   });
 }
 
-// 4. Załadowanie kolejnego utworu do nieaktywnego odtwarzacza
+// 4. Wczytanie kolejnego utworu Z DYSKU DO RAM z wyprzedzeniem
 async function preloadNextTrack() {
   if (tracks.length < 2) return;
   const targetIndex = (currentIndex + 1) % tracks.length;
   if (targetIndex === preloadedIndex && preloadedUrl) return;
 
-  if (preloadedUrl) URL.revokeObjectURL(preloadedUrl);
+  if (preloadedUrl) {
+    URL.revokeObjectURL(preloadedUrl);
+    preloadedUrl = null;
+  }
 
-  const blob = await getTrackBlob(tracks[targetIndex].id);
-  if (blob) {
-    preloadedUrl = URL.createObjectURL(blob);
+  const diskBlob = await getTrackBlob(tracks[targetIndex].id);
+  if (diskBlob) {
+    // Wymusza wczytanie całego pliku do pamięci RAM przed końcem obecnej piosenki
+    const buffer = await diskBlob.arrayBuffer();
+    const ramBlob = new Blob([buffer], { type: diskBlob.type || 'audio/mpeg' });
+    preloadedUrl = URL.createObjectURL(ramBlob);
     preloadedIndex = targetIndex;
-    inactiveAudio.src = preloadedUrl;
-    inactiveAudio.load();
   }
 }
 
-// 5. Odtwarzanie (natychmiastowa zamiana odtwarzaczy, jeśli utwór jest gotowy)
-async function playTrack(index) {
+// 5. Odtwarzanie (synchroniczne dla pre-loadowanego utworu, bez await przed play)
+function playTrack(index) {
   if (index < 0 || index >= tracks.length) return;
   currentIndex = index;
 
   if (index === preloadedIndex && preloadedUrl) {
-    // Zatrzymaj stary, zamień miejscami i natychmiast odpal gotowy
-    activeAudio.pause();
-    if (activeUrl) URL.revokeObjectURL(activeUrl);
-
-    const temp = activeAudio;
-    activeAudio = inactiveAudio;
-    inactiveAudio = temp;
-
-    activeUrl = preloadedUrl;
+    const oldUrl = currentUrl;
+    currentUrl = preloadedUrl;
     preloadedUrl = null;
     preloadedIndex = -1;
 
-    activeAudio.play();
-  } else {
-    activeAudio.pause();
-    const blob = await getTrackBlob(tracks[index].id);
-    if (!blob) return;
-    if (activeUrl) URL.revokeObjectURL(activeUrl);
-    activeUrl = URL.createObjectURL(blob);
-    activeAudio.src = activeUrl;
-    activeAudio.play();
-  }
+    audio.src = currentUrl;
+    audio.load();
+    audio.play().catch(() => {});
 
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+
+    afterPlayStarted(index);
+  } else {
+    // Ręczne kliknięcie innego utworu z listy
+    getTrackBlob(tracks[index].id).then(async (diskBlob) => {
+      if (!diskBlob) return;
+      const buffer = await diskBlob.arrayBuffer();
+      const ramBlob = new Blob([buffer], { type: diskBlob.type || 'audio/mpeg' });
+      const oldUrl = currentUrl;
+      currentUrl = URL.createObjectURL(ramBlob);
+
+      audio.src = currentUrl;
+      audio.load();
+      audio.play().catch(() => {});
+
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+
+      afterPlayStarted(index);
+    });
+  }
+}
+
+function afterPlayStarted(index) {
   nowPlayingEl.textContent = tracks[index].name;
   btnPlay.textContent = '⏸ Pauza';
   renderList();
@@ -153,14 +149,14 @@ async function playTrack(index) {
   preloadNextTrack();
 }
 
-// 6. Ekran blokady + suwak czasu (seekto i setPositionState)
+// 6. Ekran blokady i suwak przewijania
 function updatePositionState() {
   if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
-    if (activeAudio.duration && !isNaN(activeAudio.duration) && isFinite(activeAudio.duration)) {
+    if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
       navigator.mediaSession.setPositionState({
-        duration: activeAudio.duration,
-        playbackRate: activeAudio.playbackRate || 1,
-        position: Math.min(activeAudio.currentTime, activeAudio.duration)
+        duration: audio.duration,
+        playbackRate: audio.playbackRate || 1,
+        position: Math.min(audio.currentTime, audio.duration)
       });
     }
   }
@@ -175,12 +171,12 @@ function updateMediaSession(title) {
   navigator.mediaSession.playbackState = 'playing';
 
   navigator.mediaSession.setActionHandler('play', () => {
-    activeAudio.play();
+    audio.play();
     navigator.mediaSession.playbackState = 'playing';
     updatePositionState();
   });
   navigator.mediaSession.setActionHandler('pause', () => {
-    activeAudio.pause();
+    audio.pause();
     navigator.mediaSession.playbackState = 'paused';
     updatePositionState();
   });
@@ -191,10 +187,10 @@ function updateMediaSession(title) {
     playTrack((currentIndex - 1 + tracks.length) % tracks.length);
   });
   navigator.mediaSession.setActionHandler('seekto', (details) => {
-    if (details.fastSeek && 'fastSeek' in activeAudio) {
-      activeAudio.fastSeek(details.seekTime);
+    if (details.fastSeek && 'fastSeek' in audio) {
+      audio.fastSeek(details.seekTime);
     } else {
-      activeAudio.currentTime = details.seekTime;
+      audio.currentTime = details.seekTime;
     }
     updatePositionState();
   });
@@ -206,69 +202,48 @@ function renderList() {
     const li = document.createElement('li');
     li.textContent = `${idx + 1}. ${t.name}`;
     if (idx === currentIndex) li.className = 'active';
-    li.onclick = () => {
-      unlockSecondAudio();
-      playTrack(idx);
-    };
+    li.onclick = () => playTrack(idx);
     trackListEl.appendChild(li);
   });
 }
 
-// Podpięcie zdarzeń do OBU odtwarzaczy
-[activeAudio, inactiveAudio].forEach((player) => {
-  player.addEventListener('ended', () => {
-    if (player !== activeAudio) return;
-    playTrack((currentIndex + 1) % tracks.length);
-  });
+// Zdarzenia jednego odtwarzacza
+audio.addEventListener('ended', () => {
+  playTrack((currentIndex + 1) % tracks.length);
+});
 
-  player.addEventListener('timeupdate', () => {
-    if (player !== activeAudio) return;
-    if (activeAudio.duration) {
-      seekBar.value = (activeAudio.currentTime / activeAudio.duration) * 100;
-    }
-  });
+audio.addEventListener('timeupdate', () => {
+  if (audio.duration) {
+    seekBar.value = (audio.currentTime / audio.duration) * 100;
+  }
+});
 
-  player.addEventListener('loadedmetadata', () => {
-    if (player === activeAudio) updatePositionState();
-  });
+audio.addEventListener('loadedmetadata', updatePositionState);
 
-  player.addEventListener('play', () => {
-    if (player === activeAudio) {
-      btnPlay.textContent = '⏸ Pauza';
-      updatePositionState();
-    }
-  });
+audio.addEventListener('play', () => {
+  btnPlay.textContent = '⏸ Pauza';
+  updatePositionState();
+});
 
-  player.addEventListener('pause', () => {
-    if (player === activeAudio) {
-      btnPlay.textContent = '▶️ Graj';
-      updatePositionState();
-    }
-  });
+audio.addEventListener('pause', () => {
+  btnPlay.textContent = '▶️ Graj';
+  updatePositionState();
 });
 
 seekBar.addEventListener('input', () => {
-  if (activeAudio.duration) {
-    activeAudio.currentTime = (seekBar.value / 100) * activeAudio.duration;
+  if (audio.duration) {
+    audio.currentTime = (seekBar.value / 100) * audio.duration;
     updatePositionState();
   }
 });
 
 btnPlay.onclick = () => {
-  unlockSecondAudio();
   if (currentIndex === -1 && tracks.length > 0) return playTrack(0);
-  activeAudio.paused ? activeAudio.play() : activeAudio.pause();
+  audio.paused ? audio.play() : audio.pause();
 };
 
-document.getElementById('btn-next').onclick = () => {
-  unlockSecondAudio();
-  playTrack((currentIndex + 1) % tracks.length);
-};
-
-document.getElementById('btn-prev').onclick = () => {
-  unlockSecondAudio();
-  playTrack((currentIndex - 1 + tracks.length) % tracks.length);
-};
+document.getElementById('btn-next').onclick = () => playTrack((currentIndex + 1) % tracks.length);
+document.getElementById('btn-prev').onclick = () => playTrack((currentIndex - 1 + tracks.length) % tracks.length);
 
 document.getElementById('file-input').onchange = (e) => {
   if (e.target.files.length) saveFiles(e.target.files);
@@ -278,10 +253,8 @@ document.getElementById('btn-clear').onclick = () => {
   const tx = db.transaction(STORE_NAME, 'readwrite');
   tx.objectStore(STORE_NAME).clear();
   tx.oncomplete = () => {
-    activeAudio.pause();
-    inactiveAudio.pause();
-    activeAudio.src = '';
-    inactiveAudio.src = '';
+    audio.pause();
+    audio.src = '';
     currentIndex = -1;
     nowPlayingEl.textContent = 'Brak utworu';
     statusEl.textContent = 'Baza wyczyszczona.';
