@@ -154,7 +154,7 @@ audio.addEventListener('timeupdate', () => {
   if (audio.duration) {
     seekBar.value = (audio.currentTime / audio.duration) * 100;
     // Przełącz 0.4s przed końcem, zanim iOS zamknie sesję audio
-    if (!isSwitching && audio.duration - audio.currentTime <= 0.1) {
+    if (!isSwitching && audio.duration - audio.currentTime <= 0.3) {
       isSwitching = true;
       playTrack((currentIndex + 1) % tracks.length);
       setTimeout(() => { isSwitching = false; }, 1500);
