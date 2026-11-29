@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mój Odtwarzacz</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #eee; padding: 20px; max-width: 500px; margin: 0 auto; }
+    button { padding: 10px 14px; margin: 4px 2px; font-size: 16px; cursor: pointer; }
+    #track-list { list-style: none; padding: 0; margin-top: 20px; }
+    #track-list li { padding: 10px; border-bottom: 1px solid #333; cursor: pointer; }
+    #track-list li.active { background: #2a2a2a; font-weight: bold; }
+    .controls { margin: 16px 0; }
+    input[type="range"] { width: 100%; }
+  </style>
+</head>
+<body>
+  <h2 id="now-playing">Brak utworu</h2>
+
+  <div class="controls">
+    <button id="btn-prev">⏮</button>
+    <button id="btn-play">▶️ Graj</button>
+    <button id="btn-next">⏭</button>
+  </div>
+
+  <input type="range" id="seek-bar" value="0" min="0" max="100">
+
+  <hr>
+
+  <div>
+    <label>
+      <input type="file" id="file-input" accept="audio/*" multiple>
+    </label>
+    <button id="btn-clear">Wyczyść bazę</button>
+    <p id="status"></p>
+  </div>
+
+  <ul id="track-list"></ul>
+
+  <!-- Jedyny, stały element audio w całej aplikacji -->
+  <audio id="audio-player" playsinline></audio>
+
+  <script src="engine.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+</body>
+</html>
