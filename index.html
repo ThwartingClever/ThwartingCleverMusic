@@ -128,13 +128,13 @@
     }
     .more-btn:active { opacity: 0.6; }
 
-    /* Własny pasek postępu (bez kropki, pełna obsługa dotyku na iOS) */
+    /* Relatywny pasek postępu (styl Apple Music) */
     .seek-wrap {
       max-width: 340px;
       margin: 0 auto 22px auto;
     }
     .seek-touch-area {
-      padding: 10px 0;
+      padding: 12px 0;
       cursor: pointer;
       touch-action: none;
     }
@@ -144,10 +144,10 @@
       border-radius: 3px;
       background: rgba(255,255,255,0.22);
       overflow: hidden;
-      transition: transform 0.12s ease;
+      transition: transform 0.14s ease;
     }
     .seek-touch-area.dragging .seek-track {
-      transform: scaleY(1.45);
+      transform: scaleY(1.6);
     }
     #seek-fill {
       width: 0%;
@@ -206,7 +206,7 @@
     }
     .sub-action-btn:active { background: rgba(255,255,255,0.12); color: #fff; }
 
-    /* ================= PANELE WYSUWANE (MENU / AUTORZY / KOLEJKA) ================= */
+    /* ================= PANELE WYSUWANE ================= */
     .sheet-backdrop {
       position: fixed;
       inset: 0;
@@ -396,6 +396,80 @@
       margin-top: 2px;
     }
 
+    /* ================= STRONA ALBUMU ================= */
+    .album-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin: 6px 0 22px 0;
+    }
+    .album-hero-cover {
+      width: 220px;
+      height: 220px;
+      border-radius: 12px;
+      object-fit: cover;
+      background: #1c1c1e;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.65);
+      margin-bottom: 16px;
+    }
+    .album-hero-title {
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+    .album-hero-artist {
+      font-size: 18px;
+      color: #fa2d48;
+      margin: 0 0 6px 0;
+      font-weight: 500;
+    }
+    .album-hero-genre {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: rgba(255,255,255,0.45);
+      margin: 0 0 16px 0;
+    }
+    .album-play-btn {
+      background: rgba(255,255,255,0.12);
+      color: #fa2d48;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 36px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .album-play-btn:active { opacity: 0.7; }
+
+    .album-tracklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 0.5px solid rgba(255,255,255,0.14);
+    }
+    .album-tracklist li {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 4px;
+      border-bottom: 0.5px solid rgba(255,255,255,0.12);
+      cursor: pointer;
+    }
+    .album-tracklist li.active .item-title { color: #fa2d48; }
+    .track-num {
+      width: 22px;
+      text-align: center;
+      font-size: 14px;
+      color: rgba(255,255,255,0.45);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
     /* ================= WYSZUKIWARKA ================= */
     #search-input {
       width: 100%;
@@ -464,7 +538,7 @@
   </style>
 </head>
 <body>
-  <div id="app-version">v15</div>
+  <div id="app-version">v16</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -547,7 +621,7 @@
 
   <!-- 4. BIBLIOTEKA -->
   <section id="view-library" class="view">
-    <div class="lib-header">
+    <div class="lib-header" id="lib-header">
       <h1 id="lib-title">Biblioteka</h1>
       <div class="lib-actions">
         <button class="pill-btn" id="btn-add">+ Dodaj</button>
@@ -555,7 +629,7 @@
       </div>
     </div>
     <div id="status"></div>
-    <button class="back-btn" id="lib-back" style="display:none;">‹ Biblioteka</button>
+    <button class="back-btn" id="lib-back" style="display:none;">‹ Wróć</button>
     <div id="lib-content"></div>
   </section>
 
