@@ -190,6 +190,7 @@
       margin: 0 auto;
       display: flex;
       justify-content: center;
+      gap: 24px;
     }
     .sub-action-btn {
       background: none;
@@ -266,6 +267,45 @@
     }
     .sheet-menu li:last-child { border-bottom: none; }
     .sheet-menu li:active { opacity: 0.6; }
+
+    /* ================= PANEL TEKSTU (LYRICS) ================= */
+    .lyrics-sheet {
+      max-height: 85vh;
+      height: 85vh;
+      display: flex;
+      flex-direction: column;
+      background: rgba(22, 22, 26, 0.88);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+    }
+    #lyrics-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 4px 80px 4px;
+      scroll-behavior: smooth;
+    }
+    .lyric-line {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.35);
+      margin: 0 0 18px 0;
+      cursor: pointer;
+      transition: color 0.22s ease, transform 0.22s ease;
+      transform-origin: left center;
+    }
+    .lyric-line.active {
+      color: #fff;
+      transform: scale(1.03);
+    }
+    .lyric-plain {
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.55;
+      color: rgba(255, 255, 255, 0.85);
+      white-space: pre-wrap;
+      margin: 0;
+    }
 
     .credits-box {
       background: rgba(255,255,255,0.06);
@@ -565,7 +605,7 @@
   </style>
 </head>
 <body>
-  <div id="app-version">v17</div>
+  <div id="app-version">v18</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -637,6 +677,12 @@
     </div>
 
     <div class="player-bottom-actions">
+      <button class="sub-action-btn" id="btn-lyrics">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-4H7V7h10v2z"/>
+        </svg>
+        Tekst
+      </button>
       <button class="sub-action-btn" id="btn-queue">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
           <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h12v2H3v-2z"/>
@@ -696,6 +742,17 @@
         <button class="sheet-close" data-close="sheet-credits">✕</button>
       </div>
       <div id="credits-content"></div>
+    </div>
+  </div>
+
+  <!-- PANEL: TEKST (LYRICS) -->
+  <div class="sheet-backdrop" id="sheet-lyrics">
+    <div class="sheet lyrics-sheet">
+      <div class="sheet-header">
+        <h3 id="lyrics-sheet-title">Tekst utworu</h3>
+        <button class="sheet-close" data-close="sheet-lyrics">✕</button>
+      </div>
+      <div id="lyrics-content"></div>
     </div>
   </div>
 
