@@ -11,9 +11,6 @@ const statusEl = document.getElementById('status');
 let db;
 let tracks = [];
 let currentIndex = -1;
-let currentUrl = null;
-let preloadedUrl = null;
-let preloadedIndex = -1;
 
 // 1. Inicjalizacja bazy IndexedDB
 function initDB() {
@@ -73,83 +70,21 @@ function loadTrackList() {
   });
 }
 
-function getTrackBlob(id) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const req = tx.objectStore(STORE_NAME).get(id);
-    req.onsuccess = () => resolve(req.result?.blob || null);
-    req.onerror = reject;
-  });
-}
-
-// 4. Wczytanie kolejnego utworu Z DYSKU DO RAM z wyprzedzeniem
-async function preloadNextTrack() {
-  if (tracks.length < 2) return;
-  const targetIndex = (currentIndex + 1) % tracks.length;
-  if (targetIndex === preloadedIndex && preloadedUrl) return;
-
-  if (preloadedUrl) {
-    URL.revokeObjectURL(preloadedUrl);
-    preloadedUrl = null;
-  }
-
-  const diskBlob = await getTrackBlob(tracks[targetIndex].id);
-  if (diskBlob) {
-    // Wymusza wczytanie całego pliku do pamięci RAM przed końcem obecnej piosenki
-    const buffer = await diskBlob.arrayBuffer();
-    const ramBlob = new Blob([buffer], { type: diskBlob.type || 'audio/mpeg' });
-    preloadedUrl = URL.createObjectURL(ramBlob);
-    preloadedIndex = targetIndex;
-  }
-}
-
-// 5. Odtwarzanie (synchroniczne dla pre-loadowanego utworu, bez await przed play)
+// 4. Odtwarzanie przez wirtualny adres z Service Workera (bez blob:)
 function playTrack(index) {
   if (index < 0 || index >= tracks.length) return;
   currentIndex = index;
 
-  if (index === preloadedIndex && preloadedUrl) {
-    const oldUrl = currentUrl;
-    currentUrl = preloadedUrl;
-    preloadedUrl = null;
-    preloadedIndex = -1;
+  audio.src = `./local-track/${tracks[index].id}`;
+  audio.play().catch(() => {});
 
-    audio.src = currentUrl;
-    audio.load();
-    audio.play().catch(() => {});
-
-    if (oldUrl) URL.revokeObjectURL(oldUrl);
-
-    afterPlayStarted(index);
-  } else {
-    // Ręczne kliknięcie innego utworu z listy
-    getTrackBlob(tracks[index].id).then(async (diskBlob) => {
-      if (!diskBlob) return;
-      const buffer = await diskBlob.arrayBuffer();
-      const ramBlob = new Blob([buffer], { type: diskBlob.type || 'audio/mpeg' });
-      const oldUrl = currentUrl;
-      currentUrl = URL.createObjectURL(ramBlob);
-
-      audio.src = currentUrl;
-      audio.load();
-      audio.play().catch(() => {});
-
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-
-      afterPlayStarted(index);
-    });
-  }
-}
-
-function afterPlayStarted(index) {
   nowPlayingEl.textContent = tracks[index].name;
   btnPlay.textContent = '⏸ Pauza';
   renderList();
   updateMediaSession(tracks[index].name);
-  preloadNextTrack();
 }
 
-// 6. Ekran blokady i suwak przewijania
+// 5. Ekran blokady i suwak przewijania
 function updatePositionState() {
   if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
     if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
@@ -207,7 +142,7 @@ function renderList() {
   });
 }
 
-// Zdarzenia jednego odtwarzacza
+// Zdarzenia odtwarzacza
 audio.addEventListener('ended', () => {
   playTrack((currentIndex + 1) % tracks.length);
 });
