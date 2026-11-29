@@ -31,6 +31,10 @@ let currentArtworkUrl = null;
 let statusTimer = null;
 let libState = { screen: 'root', filter: null, fromArtist: null };
 
+// Stan tekstu zsynchronizowanego
+let parsedLyrics = [];
+let activeLyricIndex = -1;
+
 // Stan relatywnego przesuwania paska
 let isDraggingSeek = false;
 let dragStartX = 0;
@@ -55,7 +59,6 @@ function getCurrentTrack() {
   return (queueIndex >= 0 && queueIndex < queue.length) ? queue[queueIndex] : null;
 }
 
-// Logika Single vs Album (opcja 3 + opcja 4)
 function isTrackSingle(track) {
   if (track.isSingleOverride !== null && track.isSingleOverride !== undefined) {
     return Boolean(track.isSingleOverride);
@@ -64,6 +67,117 @@ function isTrackSingle(track) {
   if (track.trackTotal === 1) return true;
   const sameAlbumCount = tracks.filter(t => t.album === track.album).length;
   return sameAlbumCount <= 1;
+}
+
+// ================= PARSOWANIE I SYNCHRONIZACJA TEKSTU (LYRICS) =================
+function extractLyricsFromTags(t) {
+  let raw = '';
+  if (t.lyrics) {
+    raw = typeof t.lyrics === 'string' ? t.lyrics : (t.lyrics.lyrics || '');
+  } else if (t.USLT && t.USLT.data) {
+    raw = typeof t.USLT.data === 'string' ? t.USLT.data : (t.USLT.data.lyrics || '');
+  } else if (t['©lyr'] && t['©lyr'].data) {
+    raw = t['©lyr'].data;
+  }
+  return String(raw || '').trim();
+}
+
+function parseLRC(rawText) {
+  if (!rawText) return [];
+  const lines = rawText.split(/\r?\n/);
+  const result = [];
+  const timeRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+
+  for (const line of lines) {
+    const matches = [...line.matchAll(timeRegex)];
+    if (matches.length === 0) continue;
+    const text = line.replace(timeRegex, '').trim();
+    for (const m of matches) {
+      const mins = parseInt(m[1], 10);
+      const secs = parseInt(m[2], 10);
+      const frac = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0;
+      result.push({ time: mins * 60 + secs + frac, text: text || '♪' });
+    }
+  }
+  result.sort((a, b) => a.time - b.time);
+  return result;
+}
+
+function renderLyrics() {
+  const track = getCurrentTrack();
+  const container = document.getElementById('lyrics-content');
+  const headerTitle = document.getElementById('lyrics-sheet-title');
+  container.innerHTML = '';
+  parsedLyrics = [];
+  activeLyricIndex = -1;
+
+  if (!track) {
+    headerTitle.textContent = 'Tekst utworu';
+    container.innerHTML = '<p style="color:rgba(255,255,255,0.45);">Nie odtwarzam żadnego utworu.</p>';
+    return;
+  }
+
+  headerTitle.textContent = track.title;
+
+  if (!track.lyrics) {
+    container.innerHTML = '<p style="color:rgba(255,255,255,0.45);">Brak tekstu w metadanych pliku (LYRICS).</p>';
+    return;
+  }
+
+  parsedLyrics = parseLRC(track.lyrics);
+
+  if (parsedLyrics.length > 0) {
+    parsedLyrics.forEach((item, idx) => {
+      const p = document.createElement('p');
+      p.className = 'lyric-line';
+      p.dataset.idx = idx;
+      p.textContent = item.text;
+      p.onclick = () => {
+        audio.currentTime = item.time;
+        if (audio.paused) audio.play().catch(() => {});
+        updatePositionState();
+        syncLyrics(audio.currentTime, true);
+      };
+      container.appendChild(p);
+    });
+    syncLyrics(audio.currentTime, true);
+  } else {
+    const p = document.createElement('p');
+    p.className = 'lyric-plain';
+    p.textContent = track.lyrics;
+    container.appendChild(p);
+  }
+}
+
+function syncLyrics(currentTime, forceScroll = false) {
+  if (parsedLyrics.length === 0) return;
+  const sheetOpen = document.getElementById('sheet-lyrics').classList.contains('open');
+  if (!sheetOpen) return;
+
+  let newIdx = -1;
+  for (let i = 0; i < parsedLyrics.length; i++) {
+    if (currentTime + 0.15 >= parsedLyrics[i].time) {
+      newIdx = i;
+    } else {
+      break;
+    }
+  }
+
+  if (newIdx !== activeLyricIndex || forceScroll) {
+    const container = document.getElementById('lyrics-content');
+    if (activeLyricIndex >= 0) {
+      const prevEl = container.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
+      if (prevEl) prevEl.classList.remove('active');
+    }
+    activeLyricIndex = newIdx;
+    if (activeLyricIndex >= 0) {
+      const currEl = container.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
+      if (currEl) {
+        currEl.classList.add('active');
+        currEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
 }
 
 // ================= RELATYWNY PASEK POSTĘPU (APPLE MUSIC) =================
@@ -178,6 +292,7 @@ function readTags(file) {
         album: 'Bez albumu',
         genre: '',
         composer: '',
+        lyrics: '',
         track: 999,
         trackTotal: null,
         cover: null
@@ -202,6 +317,7 @@ function readTags(file) {
           t.composer ||
           '';
         const genre = t.genre || '';
+        const lyrics = extractLyricsFromTags(t);
 
         let trackNum = 999;
         let trackTotal = null;
@@ -218,6 +334,7 @@ function readTags(file) {
           album: t.album || 'Bez albumu',
           genre: String(genre).trim(),
           composer: String(composer).trim(),
+          lyrics,
           track: trackNum,
           trackTotal,
           cover: coverBlob
@@ -230,6 +347,7 @@ function readTags(file) {
         album: 'Bez albumu',
         genre: '',
         composer: '',
+        lyrics: '',
         track: 999,
         trackTotal: null,
         cover: null
@@ -252,6 +370,7 @@ async function saveFiles(fileList) {
         album: meta.album,
         genre: meta.genre,
         composer: meta.composer,
+        lyrics: meta.lyrics,
         track: meta.track,
         trackTotal: meta.trackTotal,
         isSingleOverride: null,
@@ -304,6 +423,7 @@ function loadTrackList() {
           album: v.album || 'Bez albumu',
           genre: v.genre || '',
           composer: v.composer || '',
+          lyrics: v.lyrics || '',
           track: v.track || 999,
           trackTotal: v.trackTotal || null,
           isSingleOverride: v.isSingleOverride !== undefined ? v.isSingleOverride : null,
@@ -424,6 +544,9 @@ function playCurrent(openPlayer = false) {
   btnPlay.innerHTML = SVG_PAUSE;
   updateMediaSession(track);
   renderLibrary();
+  if (document.getElementById('sheet-lyrics').classList.contains('open')) {
+    renderLyrics();
+  }
   if (openPlayer) switchTab('player');
 }
 
@@ -461,7 +584,7 @@ function formatTime(sec) {
   return `${m}:${s}`;
 }
 
-// ================= MENU 3 KROPEK, AUTORZY I KOLEJKA =================
+// ================= MENU 3 KROPEK, AUTORZY, TEKST I KOLEJKA =================
 document.getElementById('btn-more').onclick = () => {
   const track = getCurrentTrack();
   if (!track) return;
@@ -521,6 +644,11 @@ document.getElementById('opt-toggle-single').onclick = async () => {
   await updateTrackSingleOverride(track.id, newVal);
   closeSheet('sheet-more');
   renderLibrary();
+};
+
+document.getElementById('btn-lyrics').onclick = () => {
+  openSheet('sheet-lyrics');
+  renderLyrics();
 };
 
 document.getElementById('btn-queue').onclick = () => {
@@ -683,7 +811,6 @@ function renderLibrary() {
         libContent.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak albumów.</p>';
       }
     } else {
-      // DEDYKOWANA STRONA ALBUMU
       libHeader.style.display = 'none';
       const albumTracks = tracks
         .filter(t => t.album === libState.filter)
@@ -743,7 +870,6 @@ function renderLibrary() {
       });
       libContent.appendChild(ul);
     } else {
-      // STRONA ARTYSTY: PODZIAŁ NA ALBUMY I SINGLE
       libTitle.textContent = libState.filter;
       const artistTracks = tracks.filter(t => t.albumArtist === libState.filter);
       const artistAlbumTracks = artistTracks.filter(t => !isTrackSingle(t));
@@ -814,6 +940,7 @@ audio.addEventListener('timeupdate', () => {
       timeCurrentEl.textContent = formatTime(audio.currentTime);
       timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
     }
+    syncLyrics(audio.currentTime);
     if (!isSwitching && queueIndex + 1 < queue.length && audio.duration - audio.currentTime <= 0.4) {
       isSwitching = true;
       playNext();
