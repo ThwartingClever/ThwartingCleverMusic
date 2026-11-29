@@ -1,5 +1,11 @@
-const CACHE = 'player-shell-v9';
-const ASSETS = ['./', './index.html', './engine.js', './manifest.json'];
+const CACHE = 'player-shell-v8';
+const ASSETS = [
+  './',
+  './index.html',
+  './engine.js',
+  './manifest.json',
+  'https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js'
+];
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
 
@@ -32,9 +38,7 @@ function getTrackFromDB(id) {
 
 async function handleTrackRequest(request, id) {
   const record = await getTrackFromDB(id);
-  if (!record || !record.blob) {
-    return new Response('Not found', { status: 404 });
-  }
+  if (!record || !record.blob) return new Response('Not found', { status: 404 });
 
   const blob = record.blob;
   const total = blob.size;
@@ -69,11 +73,25 @@ async function handleTrackRequest(request, id) {
   });
 }
 
+async function handleCoverRequest(id) {
+  const record = await getTrackFromDB(id);
+  if (!record || !record.cover) return new Response('Not found', { status: 404 });
+  return new Response(record.cover, {
+    status: 200,
+    headers: { 'Content-Type': record.cover.type || 'image/jpeg' }
+  });
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.pathname.includes('/local-track/')) {
     const id = Number(url.pathname.split('/local-track/')[1]);
     e.respondWith(handleTrackRequest(e.request, id));
+    return;
+  }
+  if (url.pathname.includes('/local-cover/')) {
+    const id = Number(url.pathname.split('/local-cover/')[1]);
+    e.respondWith(handleCoverRequest(id));
     return;
   }
 
