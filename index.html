@@ -38,7 +38,6 @@
     }
     .view.active { display: block; }
 
-    /* Placeholder dla Ekran główny / Nowości */
     .placeholder-view {
       display: flex;
       flex-direction: column;
@@ -53,7 +52,7 @@
     #view-player {
       position: relative;
       overflow: hidden;
-      padding-top: max(16px, env(safe-area-inset-top));
+      padding-top: max(36px, calc(env(safe-area-inset-top) + 20px));
     }
     #player-bg {
       position: fixed;
@@ -63,13 +62,6 @@
       filter: blur(55px) brightness(0.45) saturate(1.4);
       z-index: -1;
       transition: background-image 0.5s ease;
-    }
-    .player-grabber {
-      width: 38px;
-      height: 5px;
-      background: rgba(255,255,255,0.28);
-      border-radius: 3px;
-      margin: 0 auto 28px auto;
     }
     .player-cover-wrap {
       width: 100%;
@@ -120,19 +112,20 @@
     }
     #seek-bar {
       -webkit-appearance: none;
+      appearance: none;
       width: 100%;
-      height: 5px;
+      height: 6px;
       border-radius: 3px;
-      background: rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.22);
       outline: none;
+      cursor: pointer;
     }
     #seek-bar::-webkit-slider-thumb {
       -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: #fff;
-      cursor: pointer;
+      appearance: none;
+      width: 0;
+      height: 0;
+      opacity: 0;
     }
     .time-row {
       display: flex;
@@ -292,7 +285,6 @@
       padding: 0 8px;
       z-index: 100;
 
-      /* Efekt Liquid Glass */
       background: linear-gradient(
         180deg,
         rgba(48, 48, 54, 0.55) 0%,
@@ -334,7 +326,7 @@
   </style>
 </head>
 <body>
-  <div id="app-version">v13</div>
+  <div id="app-version">v14</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -357,7 +349,6 @@
   <!-- 3. ODTWARZANIE -->
   <section id="view-player" class="view active">
     <div id="player-bg"></div>
-    <div class="player-grabber"></div>
 
     <div class="player-cover-wrap">
       <img id="cover-art" alt="Okładka">
@@ -370,7 +361,7 @@
     </div>
 
     <div class="seek-wrap">
-      <input type="range" id="seek-bar" min="0" max="100" value="0">
+      <input type="range" id="seek-bar" min="0" max="100" value="0" step="0.1">
       <div class="time-row">
         <span id="time-current">0:00</span>
         <span id="time-remaining">-0:00</span>
