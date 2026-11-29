@@ -1,4 +1,4 @@
-const CACHE = 'player-shell-v4';
+const CACHE = 'player-shell-v5';
 const ASSETS = ['./', './index.html', './engine.js', './manifest.json'];
 
 self.addEventListener('install', (e) => {
