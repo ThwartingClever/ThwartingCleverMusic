@@ -159,11 +159,34 @@ function updatePositionState() {
   }
 }
 
-function updateMediaSession(track) {
+function getTrackCover(id) {
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(id);
+    req.onsuccess = () => resolve(req.result?.cover || null);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function blobToDataURL(blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function updateMediaSession(track) {
   if (!('mediaSession' in navigator)) return;
-  const artwork = track.hasCover
-    ? [{ src: new URL(`./local-cover/${track.id}`, location.href).href, sizes: '512x512', type: 'image/jpeg' }]
-    : [];
+
+  let artwork = [];
+  if (track.hasCover) {
+    const coverBlob = await getTrackCover(track.id);
+    if (coverBlob) {
+      const dataUrl = await blobToDataURL(coverBlob);
+      artwork = [{ src: dataUrl, sizes: '512x512', type: coverBlob.type || 'image/jpeg' }];
+    }
+  }
 
   navigator.mediaSession.metadata = new MediaMetadata({
     title: track.title,
