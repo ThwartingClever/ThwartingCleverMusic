@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app-version">v23</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -22,11 +21,57 @@
     </div>
   </section>
 
-  <!-- 2. NOWOŚCI -->
-  <section id="view-new" class="view">
-    <div class="placeholder-view">
-      <h2>Nowości</h2>
-      <p>Na razie nic tu nie ma</p>
+  <!-- 2. ZARZĄDZAJ -->
+  <section id="view-manage" class="view">
+    <div class="lib-header">
+      <h1>Zarządzaj</h1>
+    </div>
+
+    <div class="manage-section">
+      <div class="manage-section-title">Biblioteka</div>
+      <div class="manage-card">
+        <button class="manage-action-btn primary" id="btn-add">
+          <span>+ Dodaj utwory</span>
+          <span>›</span>
+        </button>
+        <button class="manage-action-btn danger" id="btn-clear">
+          <span>🗑 Wyczyść całą bibliotekę</span>
+          <span>›</span>
+        </button>
+      </div>
+      <div id="status"></div>
+    </div>
+
+    <div class="manage-section">
+      <div class="manage-section-title">Zawartość biblioteki</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="stat-songs">0</div>
+          <div class="stat-label">Piosenki</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-albums">0</div>
+          <div class="stat-label">Albumy</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-artists">0</div>
+          <div class="stat-label">Wykonawcy</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-singles">0</div>
+          <div class="stat-label">Single</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="manage-section">
+      <div class="manage-section-title">Aplikacja</div>
+      <div class="manage-card">
+        <div class="manage-info-row">
+          <span>Wersja aplikacji</span>
+          <span class="manage-info-val" id="app-version-label">v24</span>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -63,7 +108,7 @@
       <div id="inline-queue" class="inline-panel"></div>
     </div>
 
-    <div class="player-bottom">
+    <div class="player-bottom" id="player-bottom">
       <div class="seek-wrap">
         <div class="seek-touch-area" id="seek-touch">
           <div class="seek-track">
@@ -114,12 +159,7 @@
   <section id="view-library" class="view">
     <div class="lib-header" id="lib-header">
       <h1 id="lib-title">Biblioteka</h1>
-      <div class="lib-actions">
-        <button class="pill-btn" id="btn-add">+ Dodaj</button>
-        <button class="pill-btn" id="btn-clear">🗑</button>
-      </div>
     </div>
-    <div id="status"></div>
     <button class="back-btn" id="lib-back" style="display:none;">‹ Wróć</button>
     <div id="lib-content"></div>
   </section>
@@ -148,6 +188,7 @@
         <li id="opt-go-artist">🎤 Idź do artysty</li>
         <li id="opt-credits">✍️ Pokaż autorów</li>
         <li id="opt-toggle-single">🎵 Oznacz jako singiel</li>
+        <li id="opt-more-delete" class="danger">🗑 Usuń z biblioteki</li>
       </ul>
     </div>
   </div>
@@ -174,7 +215,19 @@
         <li id="opt-play-next">⏭ Odtwórz jako następne</li>
         <li id="opt-add-queue">➕ Dodaj do kolejki</li>
         <li id="opt-long-credits">✍️ Pokaż autorów</li>
+        <li id="opt-long-delete" class="danger">🗑 Usuń z biblioteki</li>
       </ul>
+    </div>
+  </div>
+
+  <!-- PANEL: ZMIANA OKŁADKI ALBUMU -->
+  <div class="sheet-backdrop" id="sheet-album-cover">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3>Wybierz okładkę albumu</h3>
+        <button class="sheet-close" data-close="sheet-album-cover">✕</button>
+      </div>
+      <div id="album-cover-picker"></div>
     </div>
   </div>
 
@@ -186,9 +239,9 @@
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
       <span>Ekran główny</span>
     </button>
-    <button class="nav-item" data-tab="new">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
-      <span>Nowości</span>
+    <button class="nav-item" data-tab="manage">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+      <span>Zarządzaj</span>
     </button>
     <button class="nav-item active" data-tab="player">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
