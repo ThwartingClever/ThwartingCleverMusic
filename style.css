@@ -62,6 +62,10 @@ body.modal-open {
 #view-player.active.compact {
   justify-content: flex-start;
   padding-bottom: calc(var(--controls-bottom) + var(--controls-height) + 6px);
+  transition: padding-bottom 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#view-player.active.compact.controls-hidden {
+  padding-bottom: calc(var(--nav-space) + 6px);
 }
 
 /* Animowany Mesh Gradient w tle */
@@ -270,8 +274,8 @@ body.modal-open {
 /* Tekst w stylu Apple Music — górne i dolne zanikanie nad paskiem postępu */
 #inline-lyrics {
   padding: 76px 10px 140px 2px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 84%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 58px, #000 calc(100% - 64px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 58px, #000 calc(100% - 64px), transparent 100%);
 }
 .lyric-line {
   font-size: 28px;
@@ -304,9 +308,9 @@ body.modal-open {
 
 /* Kolejka w stylu Apple Music */
 #inline-queue {
-  padding: 4px 0 36px 0;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  padding: 18px 0 60px 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 calc(100% - 56px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 calc(100% - 56px), transparent 100%);
 }
 .queue-top-row {
   display: flex;
