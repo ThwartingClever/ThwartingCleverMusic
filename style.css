@@ -46,21 +46,22 @@ body.modal-open {
 /* ================= EKRAN ODTWARZANIA ================= */
 #view-player {
   --nav-space: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
-  --controls-height: 124px;
+  --controls-bottom: calc(var(--nav-space) + 42px);
+  --controls-height: 122px;
   position: relative;
   height: 100dvh;
   min-height: 100vh;
   overflow: hidden;
-  padding: max(42px, calc(env(safe-area-inset-top) + 24px)) 20px calc(var(--nav-space) + var(--controls-height)) 20px;
+  padding: max(42px, calc(env(safe-area-inset-top) + 22px)) 20px calc(var(--controls-bottom) + var(--controls-height)) 20px;
 }
 #view-player.active {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
 }
 #view-player.active.compact {
   justify-content: flex-start;
-  padding-bottom: var(--nav-space);
+  padding-bottom: calc(var(--controls-bottom) + var(--controls-height) + 6px);
 }
 
 /* Animowany Mesh Gradient w tle */
@@ -146,7 +147,7 @@ body.modal-open {
 .player-cover-wrap {
   width: 100%;
   aspect-ratio: 1 / 1;
-  margin: 0 auto 24px auto;
+  margin: 0 auto 20px auto;
   border-radius: 14px;
   overflow: hidden;
   background: rgba(255,255,255,0.08);
@@ -220,7 +221,7 @@ body.modal-open {
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 #view-player.compact .player-cover-wrap {
   width: 52px;
@@ -238,7 +239,7 @@ body.modal-open {
 #view-player.compact #now-playing-title { font-size: 16px; }
 #view-player.compact #now-playing-artist { font-size: 14px; }
 
-/* Środkowy panel (Tekst / Kolejka) */
+/* Środkowy panel (Tekst / Kolejka) — kończy się przed paskiem postępu */
 .player-middle {
   display: none;
   flex: 1;
@@ -247,7 +248,7 @@ body.modal-open {
   max-width: 350px;
   margin: 0 auto;
   position: relative;
-  overflow-x: hidden;
+  overflow: hidden;
 }
 #view-player.compact .player-middle {
   display: flex;
@@ -266,12 +267,11 @@ body.modal-open {
 .inline-panel::-webkit-scrollbar { display: none; }
 .inline-panel.active { display: block; }
 
-/* Tekst w stylu Apple Music */
+/* Tekst w stylu Apple Music — górne i dolne zanikanie nad paskiem postępu */
 #inline-lyrics {
-  padding: 20px 10px 160px 2px;
-  scroll-behavior: smooth;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
+  padding: 76px 10px 140px 2px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 84%, transparent 100%);
 }
 .lyric-line {
   font-size: 28px;
@@ -303,7 +303,11 @@ body.modal-open {
 }
 
 /* Kolejka w stylu Apple Music */
-#inline-queue { padding: 4px 0 150px 0; }
+#inline-queue {
+  padding: 4px 0 36px 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+}
 .queue-top-row {
   display: flex;
   align-items: center;
@@ -330,14 +334,14 @@ body.modal-open {
   color: #fff;
 }
 
-/* Dolna część odtwarzacza — ZAWSZE w tym samym miejscu, chowa się płynnie w dół przy przewijaniu */
+/* Dolna część odtwarzacza — ZAWSZE w tym samym wyższym miejscu, chowa się płynnie w dół przy przewijaniu */
 .player-bottom {
   position: absolute;
   left: 50%;
-  bottom: var(--nav-space);
+  bottom: var(--controls-bottom);
   width: calc(100% - 40px);
   max-width: 350px;
-  padding: 10px 6px 0 6px;
+  padding: 6px 6px 0 6px;
   z-index: 20;
   transform: translate(-50%, 0);
   opacity: 1;
@@ -345,7 +349,7 @@ body.modal-open {
   will-change: transform, opacity;
 }
 .player-bottom.controls-hidden {
-  transform: translate(-50%, 135%);
+  transform: translate(-50%, 155%);
   opacity: 0;
   pointer-events: none;
 }
@@ -387,7 +391,7 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 auto 6px auto;
+  margin: 0 auto 4px auto;
 }
 .player-transport {
   display: flex;
@@ -860,6 +864,11 @@ body.modal-open {
   justify-content: center;
   cursor: pointer;
   padding: 0;
+}
+.search-empty {
+  color: rgba(255,255,255,0.45);
+  font-size: 15px;
+  margin-top: 20px;
 }
 
 /* ================= DOLNY PASEK LIQUID GLASS ================= */
