@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v25';
+const APP_VERSION = 'v26';
 
 const audio = document.getElementById('audio-player');
 const viewPlayer = document.getElementById('view-player');
@@ -149,21 +149,26 @@ function isTrackSingle(track) {
 }
 
 // ================= CHOWANIE STEROWANIA PRZY PRZEWIJANIU =================
+function setControlsHidden(hidden) {
+  playerBottom.classList.toggle('controls-hidden', hidden);
+  viewPlayer.classList.toggle('controls-hidden', hidden);
+}
+
 function showPlayerControls() {
   if (controlsHideTimer) {
     clearTimeout(controlsHideTimer);
     controlsHideTimer = null;
   }
-  playerBottom.classList.remove('controls-hidden');
+  setControlsHidden(false);
 }
 
 function hidePlayerControlsTemporarily() {
   if (playerMode === 'cover') return;
-  playerBottom.classList.add('controls-hidden');
+  setControlsHidden(true);
   if (controlsHideTimer) clearTimeout(controlsHideTimer);
   controlsHideTimer = setTimeout(() => {
     if (!isPanelTouching) {
-      playerBottom.classList.remove('controls-hidden');
+      setControlsHidden(false);
     }
   }, 900);
 }
@@ -187,7 +192,7 @@ function setupScrollAutoHide(panelEl) {
     if (playerBottom.classList.contains('controls-hidden')) {
       if (controlsHideTimer) clearTimeout(controlsHideTimer);
       controlsHideTimer = setTimeout(() => {
-        if (!isPanelTouching) playerBottom.classList.remove('controls-hidden');
+        if (!isPanelTouching) setControlsHidden(false);
       }, 850);
     }
   };
