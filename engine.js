@@ -1,6 +1,8 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v26';
+const APP_VERSION = 'v27';
+const META_VERSION = 27;
+let isBackfillingMeta = false;
 
 const audio = document.getElementById('audio-player');
 const viewPlayer = document.getElementById('view-player');
@@ -497,7 +499,8 @@ function renderInlineQueue() {
     const thumb = track.hasCover
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
-    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>`;
+    const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
+    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>${durHtml}`;
     li.onclick = () => {
       showPlayerControls();
       queueIndex = targetIdx;
@@ -679,20 +682,61 @@ const ID3_GENRES = [
 
 function decodeGenre(t) {
   let raw = t.genre || (t.TCON && t.TCON.data) || (t['©gen'] && t['©gen'].data) || (t.gnre && t.gnre.data) || '';
-  if (Array.isArray(raw)) raw = raw[raw.length - 1];
+  if (Array.isArray(raw)) {
+    if (raw.length === 2 && typeof raw[0] === 'number' && typeof raw[1] === 'number') {
+      raw = (raw[0] << 8) | raw[1];
+    } else {
+      raw = raw[raw.length - 1];
+    }
+  }
   const str = String(raw || '').trim();
   if (!str) return '';
   const match = str.match(/^\(?(\d+)\)?$/);
   if (match) {
-    const num = parseInt(match[1], 10);
-    if (t.gnre && ID3_GENRES[num - 1]) return ID3_GENRES[num - 1];
-    if (ID3_GENRES[num]) return ID3_GENRES[num];
+    let num = parseInt(match[1], 10);
+    // Naprawa odwróconych bajtów (endianness) w atomie gnre plików .m4a (np. 3584 = 0x0E00 -> 14)
+    if (num > 255 && (num & 0xFF) === 0) {
+      num = num >> 8;
+    }
+    if (t.gnre && num > 0 && ID3_GENRES[num - 1]) return ID3_GENRES[num - 1];
+    if (num >= 0 && ID3_GENRES[num]) return ID3_GENRES[num];
+    return '';
   }
   return str;
 }
 
+function decodeYear(t) {
+  let raw = t.year || (t.TYER && t.TYER.data) || (t.TDRC && t.TDRC.data) || (t['©day'] && t['©day'].data) || '';
+  if (Array.isArray(raw)) raw = raw[0];
+  const str = String(raw || '').trim();
+  const m = str.match(/\b(19|20)\d{2}\b/) || str.match(/\d{4}/);
+  return m ? m[0] : '';
+}
+
+function readAudioDuration(blob) {
+  return new Promise((resolve) => {
+    if (!blob) return resolve(0);
+    const tempAudio = new Audio();
+    const url = URL.createObjectURL(blob);
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      tempAudio.src = '';
+      resolve(val && isFinite(val) && !isNaN(val) ? val : 0);
+    };
+    const timer = setTimeout(() => finish(0), 4000);
+    tempAudio.preload = 'metadata';
+    tempAudio.onloadedmetadata = () => finish(tempAudio.duration);
+    tempAudio.onerror = () => finish(0);
+    tempAudio.src = url;
+  });
+}
+
 function readTags(file) {
-  const fallbackName = file.name.replace(/\.[^/.]+$/, '');
+  const fallbackName = (file.name || 'Bez tytułu').replace(/\.[^/.]+$/, '');
   return new Promise((resolve) => {
     if (!window.jsmediatags) {
       return resolve({
@@ -701,6 +745,7 @@ function readTags(file) {
         albumArtist: 'Nieznany wykonawca',
         album: 'Bez albumu',
         genre: '',
+        year: '',
         composer: '',
         lyrics: '',
         track: 999,
@@ -727,6 +772,7 @@ function readTags(file) {
           t.composer ||
           '';
         const genre = decodeGenre(t);
+        const year = decodeYear(t);
         const lyrics = extractLyricsFromTags(t);
 
         let trackNum = 999;
@@ -743,6 +789,7 @@ function readTags(file) {
           albumArtist,
           album: t.album || 'Bez albumu',
           genre,
+          year,
           composer: String(composer).trim(),
           lyrics,
           track: trackNum,
@@ -756,6 +803,7 @@ function readTags(file) {
         albumArtist: 'Nieznany wykonawca',
         album: 'Bez albumu',
         genre: '',
+        year: '',
         composer: '',
         lyrics: '',
         track: 999,
@@ -770,7 +818,7 @@ async function saveFiles(fileList) {
   showStatus(`Dodawanie ${fileList.length} plików...`, false);
   let count = 0;
   for (const file of fileList) {
-    const meta = await readTags(file);
+    const [meta, duration] = await Promise.all([readTags(file), readAudioDuration(file)]);
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).add({
@@ -779,11 +827,14 @@ async function saveFiles(fileList) {
         albumArtist: meta.albumArtist,
         album: meta.album,
         genre: meta.genre,
+        year: meta.year,
+        duration,
         composer: meta.composer,
         lyrics: meta.lyrics,
         track: meta.track,
         trackTotal: meta.trackTotal,
         isSingleOverride: null,
+        metaVersion: META_VERSION,
         cover: meta.cover,
         hasCover: Boolean(meta.cover),
         blob: file
@@ -796,6 +847,47 @@ async function saveFiles(fileList) {
   }
   showStatus(`Dodano ${fileList.length} utworów.`, true);
   await loadTrackList();
+}
+
+async function refreshMetadataForTracks(ids, showProgress = false) {
+  if (isBackfillingMeta || !ids || ids.length === 0) return;
+  isBackfillingMeta = true;
+  let updated = 0;
+  try {
+    if (showProgress) showStatus(`Odświeżanie metadanych (0 / ${ids.length})...`, false);
+    for (const id of ids) {
+      const record = await new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      if (!record || !record.blob) continue;
+
+      const [meta, duration] = await Promise.all([
+        readTags(record.blob),
+        record.duration > 0 ? Promise.resolve(record.duration) : readAudioDuration(record.blob)
+      ]);
+
+      await new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        record.genre = meta.genre;
+        record.year = meta.year;
+        record.duration = duration || record.duration || 0;
+        record.metaVersion = META_VERSION;
+        store.put(record);
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+      updated++;
+      if (showProgress) showStatus(`Odświeżanie metadanych (${updated} / ${ids.length})...`, false);
+    }
+    if (showProgress) showStatus(`Zaktualizowano metadane dla ${updated} utworów.`, true);
+  } finally {
+    isBackfillingMeta = false;
+  }
+  if (updated > 0) await loadTrackList();
 }
 
 function updateTrackSingleOverride(id, value) {
@@ -929,6 +1021,9 @@ function loadTrackList() {
           albumArtist: v.albumArtist || artist,
           album: v.album || 'Bez albumu',
           genre: v.genre || '',
+          year: v.year || '',
+          duration: v.duration || 0,
+          metaVersion: v.metaVersion || 0,
           composer: v.composer || '',
           lyrics: v.lyrics || '',
           track: v.track || 999,
@@ -943,6 +1038,12 @@ function loadTrackList() {
         renderManageStats();
         renderLibrary();
         renderSearch();
+        const needsBackfill = tracks
+          .filter(t => t.metaVersion < META_VERSION || !t.duration || /^\d+$/.test(String(t.genre || '').trim()))
+          .map(t => t.id);
+        if (needsBackfill.length > 0 && !isBackfillingMeta) {
+          setTimeout(() => refreshMetadataForTracks(needsBackfill, false), 400);
+        }
         resolve();
       }
     };
@@ -1305,6 +1406,35 @@ function formatTime(sec) {
   return `${m}:${s}`;
 }
 
+function pluralPL(n, one, few, many) {
+  if (n === 1) return `${n} ${one}`;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
+function formatTotalDuration(totalSec) {
+  if (!totalSec || isNaN(totalSec) || totalSec <= 0) return '';
+  const totalMin = Math.max(1, Math.round(totalSec / 60));
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} godz. ${m} min` : `${h} godz.`;
+}
+
+function getArtistAvatarTrack(artistTracks) {
+  const albumNames = [...new Set(artistTracks.filter(t => !isTrackSingle(t)).map(t => t.album))];
+  for (const alb of albumNames) {
+    const savedId = albumCoversMap[alb];
+    if (savedId !== undefined) {
+      const found = artistTracks.find(t => t.id === savedId && t.hasCover);
+      if (found) return found;
+    }
+  }
+  return artistTracks.find(t => t.hasCover) || null;
+}
+
 // ================= MENU 3 KROPEK I AUTORZY =================
 document.getElementById('btn-more').onclick = () => {
   const track = getCurrentTrack();
@@ -1441,7 +1571,8 @@ function renderTrackItems(list, container, onPick, showCredits = false) {
     const thumb = track.hasCover
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
-    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>`;
+    const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
+    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>${durHtml}`;
     attachLongPressMenu(
       li,
       { title: track.title, items: [track], track, kind: 'track', showCredits },
@@ -1494,6 +1625,57 @@ function renderAlbumList(albumTracksPool, container, fromArtist = null, onAlbumC
     ul.appendChild(li);
   });
   container.appendChild(ul);
+  return true;
+}
+
+function renderAlbumGrid(albumTracksPool, container, fromArtist = null) {
+  const albumGroups = new Map();
+  albumTracksPool.forEach(t => {
+    if (!isTrackSingle(t)) {
+      if (!albumGroups.has(t.album)) albumGroups.set(t.album, []);
+      albumGroups.get(t.album).push(t);
+    }
+  });
+  if (albumGroups.size === 0) return false;
+
+  const grid = document.createElement('div');
+  grid.className = 'album-grid';
+
+  // Sortowanie albumów od najnowszego roku, potem alfabetycznie
+  const entries = [...albumGroups.entries()].sort((a, b) => {
+    const yearA = parseInt((a[1].find(t => t.year) || {}).year || '0', 10);
+    const yearB = parseInt((b[1].find(t => t.year) || {}).year || '0', 10);
+    if (yearB !== yearA) return yearB - yearA;
+    return a[0].localeCompare(b[0]);
+  });
+
+  entries.forEach(([albumName, groupTracks]) => {
+    const sorted = [...groupTracks].sort((a, b) => a.track - b.track);
+    const coverTrack = getAlbumCoverTrack(albumName, sorted);
+    const albumYear = (sorted.find(t => t.year) || {}).year || '';
+    const card = document.createElement('div');
+    card.className = 'album-grid-card';
+    const coverHtml = (coverTrack && coverTrack.hasCover)
+      ? `<img class="album-grid-cover" src="./local-cover/${coverTrack.id}" alt="">`
+      : `<div class="album-grid-cover"></div>`;
+    const subText = albumYear || pluralPL(sorted.length, 'utwór', 'utwory', 'utworów');
+    card.innerHTML = `
+      ${coverHtml}
+      <div class="album-grid-title">${albumName}</div>
+      <div class="album-grid-sub">${subText}</div>
+    `;
+    attachLongPressMenu(
+      card,
+      { title: albumName, items: sorted, track: null, kind: 'album', showCredits: false },
+      () => {
+        libState = { screen: 'albums', filter: albumName, fromArtist };
+        renderLibrary();
+      }
+    );
+    grid.appendChild(card);
+  });
+
+  container.appendChild(grid);
   return true;
 }
 
@@ -1568,8 +1750,10 @@ function renderLibrary() {
       const coverHtml = (coverTrack && coverTrack.hasCover)
         ? `<img class="album-hero-cover" id="album-hero-cover" src="./local-cover/${coverTrack.id}" alt="">`
         : `<div class="album-hero-cover" id="album-hero-cover"></div>`;
-      const albumGenre = (albumTracks.find(t => t.genre) || {}).genre || '';
-      const genreHtml = albumGenre ? `<p class="album-hero-genre">${albumGenre}</p>` : '';
+      const rawGenre = (albumTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
+      const albumYear = (albumTracks.find(t => t.year) || {}).year || '';
+      const metaLine = [rawGenre, albumYear].filter(Boolean).join(' · ');
+      const genreHtml = metaLine ? `<p class="album-hero-genre">${metaLine}</p>` : '';
 
       hero.innerHTML = `
         ${coverHtml}
@@ -1597,17 +1781,21 @@ function renderLibrary() {
       const current = getCurrentTrack();
       const ul = document.createElement('ul');
       ul.className = 'album-tracklist';
+      let totalDuration = 0;
       albumTracks.forEach((track, idx) => {
+        if (track.duration > 0) totalDuration += track.duration;
         const li = document.createElement('li');
         if (current && current.id === track.id) li.className = 'active';
         const num = track.track < 999 ? track.track : idx + 1;
         const sub = track.artist !== sample.albumArtist ? `<div class="item-sub">${track.artist}</div>` : '';
+        const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
         li.innerHTML = `
           <span class="track-num">${num}</span>
           <div class="item-info">
             <div class="item-title">${track.title}</div>
             ${sub}
           </div>
+          ${durHtml}
         `;
         attachLongPressMenu(
           li,
@@ -1617,6 +1805,13 @@ function renderLibrary() {
         ul.appendChild(li);
       });
       libContent.appendChild(ul);
+
+      const durSummary = formatTotalDuration(totalDuration);
+      const countSummary = pluralPL(albumTracks.length, 'utwór', 'utwory', 'utworów');
+      const footer = document.createElement('div');
+      footer.className = 'album-footer-summary';
+      footer.textContent = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
+      libContent.appendChild(footer);
     }
   } else if (libState.screen === 'artists') {
     if (!libState.filter) {
@@ -1626,8 +1821,26 @@ function renderLibrary() {
       ul.className = 'item-list';
       artists.forEach(artistName => {
         const artistTracks = tracks.filter(t => t.albumArtist === artistName);
+        const artistAlbumNames = new Set(artistTracks.filter(t => !isTrackSingle(t)).map(t => t.album));
+        const avatarTrack = getArtistAvatarTrack(artistTracks);
+        const initial = (artistName.trim()[0] || '?').toUpperCase();
+        const avatarHtml = avatarTrack
+          ? `<img class="artist-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
+          : `<div class="artist-avatar-placeholder">${initial}</div>`;
+
+        const subParts = [];
+        if (artistAlbumNames.size > 0) subParts.push(pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów'));
+        subParts.push(pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów'));
+
         const li = document.createElement('li');
-        li.innerHTML = `<div class="item-info"><div class="item-title">${artistName}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
+        li.innerHTML = `
+          ${avatarHtml}
+          <div class="item-info">
+            <div class="item-title">${artistName}</div>
+            <div class="item-sub">${subParts.join(' · ')}</div>
+          </div>
+          <span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>
+        `;
         attachLongPressMenu(
           li,
           { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
@@ -1637,17 +1850,49 @@ function renderLibrary() {
       });
       libContent.appendChild(ul);
     } else {
-      libTitle.textContent = libState.filter;
-      const artistTracks = tracks.filter(t => t.albumArtist === libState.filter);
+      libHeader.style.display = 'none';
+      const artistName = libState.filter;
+      const artistTracks = tracks.filter(t => t.albumArtist === artistName);
       const artistAlbumTracks = artistTracks.filter(t => !isTrackSingle(t));
       const artistSingles = artistTracks.filter(t => isTrackSingle(t));
+      const artistAlbumNames = new Set(artistAlbumTracks.map(t => t.album));
+      const avatarTrack = getArtistAvatarTrack(artistTracks);
+      const initial = (artistName.trim()[0] || '?').toUpperCase();
+
+      const hero = document.createElement('div');
+      hero.className = 'artist-hero';
+      const glowHtml = avatarTrack
+        ? `<div class="artist-hero-glow" style="background-image:url('./local-cover/${avatarTrack.id}')"></div>`
+        : '';
+      const avatarHtml = avatarTrack
+        ? `<img class="artist-hero-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
+        : `<div class="artist-hero-avatar-placeholder">${initial}</div>`;
+      const subParts = [];
+      if (artistAlbumNames.size > 0) subParts.push(pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów'));
+      subParts.push(pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów'));
+
+      hero.innerHTML = `
+        ${glowHtml}
+        ${avatarHtml}
+        <h2 class="artist-hero-name">${artistName}</h2>
+        <p class="artist-hero-sub">${subParts.join(' · ')}</p>
+        <button class="album-play-btn" id="btn-play-artist">▶ Odtwórz</button>
+      `;
+      libContent.appendChild(hero);
+
+      const playArtistBtn = document.getElementById('btn-play-artist');
+      attachLongPressMenu(
+        playArtistBtn,
+        { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
+        () => startQueue(artistTracks, 0, true)
+      );
 
       if (artistAlbumTracks.length > 0) {
         const lbl = document.createElement('div');
         lbl.className = 'lib-section-label';
         lbl.textContent = 'Albumy';
         libContent.appendChild(lbl);
-        renderAlbumList(artistAlbumTracks, libContent, libState.filter);
+        renderAlbumGrid(artistAlbumTracks, libContent, artistName);
       }
 
       if (artistSingles.length > 0) {
@@ -1709,8 +1954,13 @@ function renderSearch() {
     ul.className = 'item-list';
     matchingArtists.forEach(artistName => {
       const artistTracks = tracks.filter(t => t.albumArtist === artistName);
+      const avatarTrack = getArtistAvatarTrack(artistTracks);
+      const initial = (artistName.trim()[0] || '?').toUpperCase();
+      const avatarHtml = avatarTrack
+        ? `<img class="artist-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
+        : `<div class="artist-avatar-placeholder">${initial}</div>`;
       const li = document.createElement('li');
-      li.innerHTML = `<div class="item-info"><div class="item-title">${artistName}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
+      li.innerHTML = `${avatarHtml}<div class="item-info"><div class="item-title">${artistName}</div><div class="item-sub">Wykonawca</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
       attachLongPressMenu(
         li,
         { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
@@ -1800,6 +2050,13 @@ document.getElementById('btn-next').onclick = playNext;
 document.getElementById('btn-prev').onclick = playPrev;
 
 document.getElementById('btn-add').onclick = () => document.getElementById('file-input').click();
+document.getElementById('btn-refresh-meta').onclick = () => {
+  if (tracks.length === 0) {
+    showStatus('Biblioteka jest pusta.', true);
+    return;
+  }
+  refreshMetadataForTracks(tracks.map(t => t.id), true);
+};
 document.getElementById('file-input').onchange = (e) => {
   if (e.target.files.length) saveFiles(e.target.files);
 };
