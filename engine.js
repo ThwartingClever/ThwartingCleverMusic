@@ -75,6 +75,61 @@ function isTrackSingle(track) {
   return sameAlbumCount <= 1;
 }
 
+// ================= MESH GRADIENT Z OKŁADKI =================
+function resetMeshGradient() {
+  playerBg.style.setProperty('--c1', 'rgb(32, 34, 44)');
+  playerBg.style.setProperty('--c2', 'rgb(20, 22, 30)');
+  playerBg.style.setProperty('--c3', 'rgb(28, 30, 38)');
+  playerBg.style.setProperty('--c4', 'rgb(14, 15, 20)');
+}
+
+function updateMeshGradientFromCover(coverUrl) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4;
+    canvas.height = 4;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, 4, 4);
+    const data = ctx.getImageData(0, 0, 4, 4).data;
+
+    const sampleRegion = (x0, y0) => {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = y0; y < y0 + 2; y++) {
+        for (let x = x0; x < x0 + 2; x++) {
+          const i = (y * 4 + x) * 4;
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          n++;
+        }
+      }
+      r /= n; g /= n; b /= n;
+
+      // Lekkie podbicie nasycenia i przyciemnienie pod biały tekst
+      const avg = (r + g + b) / 3;
+      const sat = 1.25;
+      r = Math.min(255, Math.max(0, avg + (r - avg) * sat));
+      g = Math.min(255, Math.max(0, avg + (g - avg) * sat));
+      b = Math.min(255, Math.max(0, avg + (b - avg) * sat));
+
+      const maxBright = 155;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const scale = lum > maxBright ? maxBright / lum : 1;
+
+      return `rgb(${Math.round(r * scale)}, ${Math.round(g * scale)}, ${Math.round(b * scale)})`;
+    };
+
+    playerBg.style.setProperty('--c1', sampleRegion(0, 0));
+    playerBg.style.setProperty('--c2', sampleRegion(2, 0));
+    playerBg.style.setProperty('--c3', sampleRegion(0, 2));
+    playerBg.style.setProperty('--c4', sampleRegion(2, 2));
+  };
+  img.onerror = resetMeshGradient;
+  img.src = coverUrl;
+}
+
 // ================= TRYB ODTWARZACZA (OKŁADKA / TEKST / KOLEJKA) =================
 function setPlayerMode(mode) {
   playerMode = (playerMode === mode) ? 'cover' : mode;
@@ -191,7 +246,14 @@ function syncLyrics(currentTime, forceScroll = false) {
       const currEl = inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
       if (currEl) {
         currEl.classList.add('active');
-        currEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Aktywny wers jako drugi od góry (tylko 1 przeszły wers nad nim)
+        const oneBefore = activeLyricIndex > 0
+          ? inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex - 1}"]`)
+          : null;
+        const targetTop = oneBefore
+          ? Math.max(0, oneBefore.offsetTop - 16)
+          : Math.max(0, currEl.offsetTop - 16);
+        inlineLyricsEl.scrollTo({ top: targetTop, behavior: 'smooth' });
       }
     }
   }
@@ -292,14 +354,46 @@ const finishDragging = () => {
 seekTouch.addEventListener('pointerup', finishDragging);
 seekTouch.addEventListener('pointercancel', finishDragging);
 
-// ================= PANELE WYSUWANE (MENU / AUTORZY) =================
-function openSheet(id) { document.getElementById(id).classList.add('open'); }
-function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
+// ================= PANELE WYSUWANE + BLOKADA TŁA I GEST ZAMYKANIA =================
+function openSheet(id) {
+  document.getElementById(id).classList.add('open');
+  document.body.classList.add('modal-open');
+}
+function closeSheet(id) {
+  document.getElementById(id).classList.remove('open');
+  if (!document.querySelector('.sheet-backdrop.open')) {
+    document.body.classList.remove('modal-open');
+  }
+}
+
 document.querySelectorAll('.sheet-close').forEach(btn => {
   btn.onclick = () => closeSheet(btn.dataset.close);
 });
+
 document.querySelectorAll('.sheet-backdrop').forEach(bg => {
-  bg.onclick = (e) => { if (e.target === bg) bg.classList.remove('open'); };
+  let startY = 0;
+  let startedOnBackdrop = false;
+
+  bg.onclick = (e) => {
+    if (e.target === bg) closeSheet(bg.id);
+  };
+
+  bg.addEventListener('touchstart', (e) => {
+    startY = e.touches[0].clientY;
+    startedOnBackdrop = (e.target === bg);
+  }, { passive: true });
+
+  bg.addEventListener('touchmove', (e) => {
+    const dy = e.touches[0].clientY - startY;
+    const sheet = bg.querySelector('.sheet');
+    if (startedOnBackdrop) {
+      e.preventDefault();
+      if (Math.abs(dy) > 28) closeSheet(bg.id);
+    } else if (sheet && sheet.scrollTop <= 0 && dy > 45) {
+      e.preventDefault();
+      closeSheet(bg.id);
+    }
+  }, { passive: false });
 });
 
 // ================= NAWIGACJA ZAKŁADEK =================
@@ -596,11 +690,11 @@ function playCurrent(openPlayer = false) {
     coverArtEl.src = coverUrl;
     coverArtEl.style.display = 'block';
     coverPlaceholder.style.display = 'none';
-    playerBg.style.backgroundImage = `url('${coverUrl}')`;
+    updateMeshGradientFromCover(coverUrl);
   } else {
     coverArtEl.style.display = 'none';
     coverPlaceholder.style.display = 'block';
-    playerBg.style.backgroundImage = 'none';
+    resetMeshGradient();
   }
 
   btnPlay.innerHTML = SVG_PAUSE;
@@ -986,7 +1080,7 @@ document.getElementById('btn-clear').onclick = () => {
     artistEl.textContent = 'Wybierz utwór z Biblioteki';
     coverArtEl.style.display = 'none';
     coverPlaceholder.style.display = 'block';
-    playerBg.style.backgroundImage = 'none';
+    resetMeshGradient();
     updateSeekUI(0);
     showStatus('Baza wyczyszczona.', true);
     loadTrackList();
