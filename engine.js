@@ -39,18 +39,9 @@ let libState = { screen: 'root', filter: null, fromArtist: null };
 // Tryb ekranu odtwarzania: 'cover' | 'lyrics' | 'queue'
 let playerMode = 'cover';
 const STORAGE_STATE_KEY = 'playerState_v1';
-let longPressTrack = null;
+let longPressPayload = null;
 let toastTimer = null;
 let lastSavedTime = 0;
-
-function showToast(msg) {
-  const toastEl = document.getElementById('toast');
-  if (!toastEl) return;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastEl.textContent = msg;
-  toastEl.classList.add('show');
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
-}
 
 // Stan tekstu zsynchronizowanego
 let parsedLyrics = [];
@@ -65,6 +56,71 @@ let pendingSeekPct = null;
 
 const SVG_PLAY = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const SVG_PAUSE = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+
+// ================= REAKCJA WIZUALNA NA DOTYK / PRZYTRZYMANIE =================
+const PRESSABLE_SELECTOR = '.item-list li, .album-tracklist li, .menu-list li, .sheet-menu li, .album-play-btn, .pill-btn, .more-btn';
+let pressedEl = null;
+let pressClearTimer = null;
+let pressStartX = 0;
+let pressStartY = 0;
+
+function clearPressed(delay = 0) {
+  if (pressClearTimer) {
+    clearTimeout(pressClearTimer);
+    pressClearTimer = null;
+  }
+  if (!pressedEl) return;
+  const el = pressedEl;
+  if (delay > 0) {
+    pressClearTimer = setTimeout(() => {
+      el.classList.remove('is-pressed');
+      if (pressedEl === el) pressedEl = null;
+      pressClearTimer = null;
+    }, delay);
+  } else {
+    el.classList.remove('is-pressed');
+    pressedEl = null;
+  }
+}
+
+document.addEventListener('touchstart', (e) => {
+  const target = e.target.closest(PRESSABLE_SELECTOR);
+  if (!target) return;
+  clearPressed(0);
+  pressedEl = target;
+  pressStartX = e.touches[0].clientX;
+  pressStartY = e.touches[0].clientY;
+  pressedEl.classList.add('is-pressed');
+}, { passive: true });
+
+document.addEventListener('touchmove', (e) => {
+  if (!pressedEl) return;
+  const dx = Math.abs(e.touches[0].clientX - pressStartX);
+  const dy = Math.abs(e.touches[0].clientY - pressStartY);
+  if (dx > 8 || dy > 8) clearPressed(0);
+}, { passive: true });
+
+document.addEventListener('touchend', () => clearPressed(80), { passive: true });
+document.addEventListener('touchcancel', () => clearPressed(0), { passive: true });
+
+document.addEventListener('mousedown', (e) => {
+  const target = e.target.closest(PRESSABLE_SELECTOR);
+  if (!target) return;
+  clearPressed(0);
+  pressedEl = target;
+  pressedEl.classList.add('is-pressed');
+});
+document.addEventListener('mouseup', () => clearPressed(80));
+document.addEventListener('mouseleave', () => clearPressed(0));
+
+function showToast(msg) {
+  const toastEl = document.getElementById('toast');
+  if (!toastEl) return;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
 
 function showStatus(msg, autoHide = false) {
   if (statusTimer) clearTimeout(statusTimer);
@@ -431,6 +487,7 @@ seekTouch.addEventListener('pointercancel', finishDragging);
 
 // ================= PANELE WYSUWANE + BLOKADA TŁA I GEST ZAMYKANIA =================
 function openSheet(id) {
+  clearPressed(0);
   document.getElementById(id).classList.add('open');
   document.body.classList.add('modal-open');
 }
@@ -840,40 +897,40 @@ function restorePlaybackState() {
   } catch (_) {}
 }
 
-function playNextInQueue(track) {
-  if (!track) return;
+function playNextInQueue(payload) {
+  if (!payload || !payload.tracks || payload.tracks.length === 0) return;
   if (!getCurrentTrack()) {
-    startQueue([track], 0, false);
-    showToast('Odtwarzam');
+    startQueue(payload.tracks, 0, false);
+    showToast(payload.isAlbum ? 'Odtwarzam album' : 'Odtwarzam');
     return;
   }
-  queue.splice(queueIndex + 1, 0, track);
+  queue.splice(queueIndex + 1, 0, ...payload.tracks);
   savePlaybackState();
   if (playerMode === 'queue') renderInlineQueue();
-  showToast('Odtworzę jako następne');
+  showToast(payload.isAlbum ? 'Album odtworzę jako następny' : 'Odtworzę jako następne');
 }
 
-function addToQueue(track) {
-  if (!track) return;
+function addToQueue(payload) {
+  if (!payload || !payload.tracks || payload.tracks.length === 0) return;
   if (!getCurrentTrack()) {
-    startQueue([track], 0, false);
-    showToast('Odtwarzam');
+    startQueue(payload.tracks, 0, false);
+    showToast(payload.isAlbum ? 'Odtwarzam album' : 'Odtwarzam');
     return;
   }
-  queue.push(track);
+  queue.push(...payload.tracks);
   savePlaybackState();
   if (playerMode === 'queue') renderInlineQueue();
-  showToast('Dodano do kolejki');
+  showToast(payload.isAlbum ? 'Dodano album do kolejki' : 'Dodano do kolejki');
 }
 
 document.getElementById('opt-play-next').onclick = () => {
   closeSheet('sheet-track-actions');
-  playNextInQueue(longPressTrack);
+  playNextInQueue(longPressPayload);
 };
 
 document.getElementById('opt-add-queue').onclick = () => {
   closeSheet('sheet-track-actions');
-  addToQueue(longPressTrack);
+  addToQueue(longPressPayload);
 };
 
 function startQueue(list, startIndex = 0, openPlayer = false) {
@@ -1015,28 +1072,28 @@ document.getElementById('opt-toggle-single').onclick = async () => {
 };
 
 // ================= BIBLIOTEKA =================
-function attachTrackGestures(li, track, onTap) {
+function attachLongPress(el, payload, onTap) {
   let timer = null;
   let startX = 0;
   let startY = 0;
   let longFired = false;
 
-  li.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  li.addEventListener('touchstart', (e) => {
+  el.addEventListener('touchstart', (e) => {
     longFired = false;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
     timer = setTimeout(() => {
       longFired = true;
-      longPressTrack = track;
+      longPressPayload = payload;
       if (navigator.vibrate) navigator.vibrate(15);
-      document.getElementById('track-action-title').textContent = track.title;
+      document.getElementById('track-action-title').textContent = payload.title;
       openSheet('sheet-track-actions');
     }, 460);
   }, { passive: true });
 
-  li.addEventListener('touchmove', (e) => {
+  el.addEventListener('touchmove', (e) => {
     if (!timer) return;
     if (Math.abs(e.touches[0].clientX - startX) > 10 || Math.abs(e.touches[0].clientY - startY) > 10) {
       clearTimeout(timer);
@@ -1050,10 +1107,10 @@ function attachTrackGestures(li, track, onTap) {
       timer = null;
     }
   };
-  li.addEventListener('touchend', cancel);
-  li.addEventListener('touchcancel', cancel);
+  el.addEventListener('touchend', cancel);
+  el.addEventListener('touchcancel', cancel);
 
-  li.onclick = (e) => {
+  el.onclick = (e) => {
     if (longFired) {
       e.preventDefault();
       e.stopPropagation();
@@ -1075,7 +1132,7 @@ function renderTrackItems(list, container, onPick) {
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
     li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>`;
-    attachTrackGestures(li, track, () => {
+    attachLongPress(li, { title: track.title, tracks: [track], isAlbum: false }, () => {
       if (onPick) {
         onPick(track, idx);
       } else {
@@ -1195,7 +1252,12 @@ function renderLibrary() {
       `;
       libContent.appendChild(hero);
 
-      document.getElementById('btn-play-album').onclick = () => startQueue(albumTracks, 0, true);
+      const playAlbumBtn = document.getElementById('btn-play-album');
+      attachLongPress(
+        playAlbumBtn,
+        { title: sample.album, tracks: albumTracks, isAlbum: true },
+        () => startQueue(albumTracks, 0, true)
+      );
 
       const current = getCurrentTrack();
       const ul = document.createElement('ul');
@@ -1212,7 +1274,7 @@ function renderLibrary() {
             ${sub}
           </div>
         `;
-        attachTrackGestures(li, track, () => startQueue(albumTracks, idx, true));
+        attachLongPress(li, { title: track.title, tracks: [track], isAlbum: false }, () => startQueue(albumTracks, idx, true));
         ul.appendChild(li);
       });
       libContent.appendChild(ul);
