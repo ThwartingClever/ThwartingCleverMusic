@@ -1,146 +1,117 @@
-const CACHE_NAME = 'player-shell-v22';
-const DB_NAME = 'OfflineMusicDB';
-const STORE_NAME = 'tracks';
-
+const CACHE_NAME = 'player-shell-v23';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
-  './manifest.json'
+  './manifest.json',
+  'https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js'
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
-function getRecordFromDB(id) {
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+const DB_NAME = 'OfflineMusicDB';
+const STORE_NAME = 'tracks';
+
+function openDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
-    req.onsuccess = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        resolve(null);
-        return;
-      }
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const getReq = tx.objectStore(STORE_NAME).get(Number(id));
-      getReq.onsuccess = () => resolve(getReq.result || null);
-      getReq.onerror = () => reject(getReq.error);
-    };
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function guessMimeType(blob) {
-  if (blob.type) return blob.type;
-  const name = (blob.name || '').toLowerCase();
-  if (name.endsWith('.m4a') || name.endsWith('.mp4')) return 'audio/mp4';
-  if (name.endsWith('.flac')) return 'audio/flac';
-  if (name.endsWith('.wav')) return 'audio/wav';
-  if (name.endsWith('.ogg')) return 'audio/ogg';
-  return 'audio/mpeg';
+function getRecord(id) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }));
 }
 
-async function handleLocalTrack(request, id) {
-  const record = await getRecordFromDB(id);
+async function serveLocalTrack(request, id) {
+  const record = await getRecord(id);
   if (!record || !record.blob) {
     return new Response('Not found', { status: 404 });
   }
   const blob = record.blob;
   const total = blob.size;
-  const mimeType = guessMimeType(blob);
-  const rangeHeader = request.headers.get('range');
+  const type = blob.type || 'audio/mpeg';
+  const range = request.headers.get('range');
 
-  if (rangeHeader) {
-    const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
-    if (match) {
-      const start = parseInt(match[1], 10);
-      const end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
-      if (start >= total || start > end) {
-        return new Response(null, {
-          status: 416,
-          headers: { 'Content-Range': `bytes */${total}` }
-        });
+  if (!range) {
+    return new Response(blob, {
+      status: 200,
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(total),
+        'Accept-Ranges': 'bytes'
       }
-      const chunk = blob.slice(start, end + 1);
-      return new Response(chunk, {
-        status: 206,
-        statusText: 'Partial Content',
-        headers: {
-          'Content-Range': `bytes ${start}-${end}/${total}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': String(chunk.size),
-          'Content-Type': mimeType
-        }
-      });
-    }
+    });
   }
 
-  return new Response(blob, {
-    status: 200,
+  const match = /bytes=(\d*)-(\d*)/.exec(range);
+  const start = match && match[1] ? parseInt(match[1], 10) : 0;
+  const end = match && match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+  if (start >= total || start > end) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` }
+    });
+  }
+
+  const chunk = blob.slice(start, end + 1, type);
+  return new Response(chunk, {
+    status: 206,
     headers: {
-      'Content-Length': String(total),
-      'Accept-Ranges': 'bytes',
-      'Content-Type': mimeType
+      'Content-Type': type,
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Content-Length': String(chunk.size),
+      'Accept-Ranges': 'bytes'
     }
   });
 }
 
-async function handleLocalCover(id) {
-  const record = await getRecordFromDB(id);
+async function serveLocalCover(id) {
+  const record = await getRecord(id);
   if (!record || !record.cover) {
-    return new Response('Not found', { status: 404 });
+    return new Response('No cover', { status: 404 });
   }
-  const cover = record.cover;
-  return new Response(cover, {
+  return new Response(record.cover, {
     status: 200,
-    headers: {
-      'Content-Type': cover.type || 'image/jpeg',
-      'Content-Length': String(cover.size),
-      'Cache-Control': 'public, max-age=31536000'
-    }
+    headers: { 'Content-Type': record.cover.type || 'image/jpeg' }
   });
 }
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-
-  const trackMatch = url.pathname.match(/\/local-track\/(\d+)$/);
-  if (trackMatch) {
-    event.respondWith(handleLocalTrack(event.request, trackMatch[1]));
-    return;
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (url.origin === self.location.origin) {
+    const trackMatch = url.pathname.match(/\/local-track\/(\d+)$/);
+    if (trackMatch) {
+      e.respondWith(serveLocalTrack(e.request, parseInt(trackMatch[1], 10)));
+      return;
+    }
+    const coverMatch = url.pathname.match(/\/local-cover\/(\d+)$/);
+    if (coverMatch) {
+      e.respondWith(serveLocalCover(parseInt(coverMatch[1], 10)));
+      return;
+    }
   }
 
-  const coverMatch = url.pathname.match(/\/local-cover\/(\d+)$/);
-  if (coverMatch) {
-    event.respondWith(handleLocalCover(coverMatch[1]));
-    return;
-  }
-
-  if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
-        if (resp && resp.ok && (url.origin === self.location.origin || url.hostname.includes('cdnjs.cloudflare.com'))) {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return resp;
-      }).catch(() => cached);
-    })
+  e.respondWith(
+    caches.match(e.request).then((cached) => cached || fetch(e.request))
   );
 });
