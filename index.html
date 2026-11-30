@@ -50,8 +50,7 @@
       color: rgba(255,255,255,0.4);
       text-align: center;
     }
-
-/* ================= EKRAN ODTWARZANIA ================= */
+    /* ================= EKRAN ODTWARZANIA ================= */
     #view-player {
       position: relative;
       height: 100dvh;
@@ -318,7 +317,7 @@
     }
     .queue-clear-btn:active { opacity: 0.5; }
 
-    /* Dolna część odtwarzacza (pod tytułem w widoku okładki, na dole przy tekście/kolejce) */
+    /* Dolna część odtwarzacza */
     .player-bottom {
       width: 100%;
       max-width: 350px;
@@ -404,7 +403,7 @@
       background: rgba(255,255,255,0.85);
       color: #111;
     }
-    
+
     /* ================= PANELE WYSUWANE (MENU / AUTORZY) ================= */
     .sheet-backdrop {
       position: fixed;
@@ -710,6 +709,261 @@
       cursor: pointer;
       padding: 0;
     }
+
+    /* ================= DOLNY PASEK LIQUID GLASS ================= */
+    .glass-nav {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      height: 64px;
+      border-radius: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 8px;
+      z-index: 100;
+
+      background: linear-gradient(
+        180deg,
+        rgba(48, 48, 54, 0.55) 0%,
+        rgba(22, 22, 26, 0.72) 100%
+      );
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .nav-item {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 22px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .nav-item svg { width: 23px; height: 23px; }
+    .nav-item.active {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .nav-item[data-tab="player"].active {
+      color: #4da3ff;
+    }
+
+    .item-list li, .album-tracklist li {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #toast {
+      position: fixed;
+      top: max(16px, calc(env(safe-area-inset-top) + 8px));
+      left: 50%;
+      transform: translate(-50%, -20px);
+      background: rgba(44, 44, 48, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      z-index: 400;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <div id="app-version">v21</div>
+  <audio id="audio-player" playsinline></audio>
+  <input type="file" id="file-input" multiple style="display:none;">
+
+  <!-- 1. EKRAN GŁÓWNY -->
+  <section id="view-home" class="view">
+    <div class="placeholder-view">
+      <h2>Ekran główny</h2>
+      <p>Na razie nic tu nie ma</p>
+    </div>
+  </section>
+
+  <!-- 2. NOWOŚCI -->
+  <section id="view-new" class="view">
+    <div class="placeholder-view">
+      <h2>Nowości</h2>
+      <p>Na razie nic tu nie ma</p>
+    </div>
+  </section>
+
+  <!-- 3. ODTWARZANIE -->
+  <section id="view-player" class="view active">
+    <div id="player-bg">
+      <div class="mesh-blob blob-1"></div>
+      <div class="mesh-blob blob-2"></div>
+      <div class="mesh-blob blob-3"></div>
+      <div class="mesh-blob blob-4"></div>
+    </div>
+
+    <div class="player-top">
+      <div class="player-cover-wrap" id="cover-wrap">
+        <img id="cover-art" alt="Okładka">
+        <div id="cover-placeholder">♪</div>
+      </div>
+
+      <div class="player-meta-row">
+        <div class="player-meta">
+          <h2 id="now-playing-title">Nie odtwarzam</h2>
+          <p id="now-playing-artist">Wybierz utwór z Biblioteki</p>
+        </div>
+        <button class="more-btn" id="btn-more" aria-label="Więcej opcji">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="player-middle">
+      <div id="inline-lyrics" class="inline-panel"></div>
+      <div id="inline-queue" class="inline-panel"></div>
+    </div>
+
+    <div class="player-bottom">
+      <div class="seek-wrap">
+        <div class="seek-touch-area" id="seek-touch">
+          <div class="seek-track">
+            <div id="seek-fill"></div>
+          </div>
+        </div>
+        <div class="time-row">
+          <span id="time-current">0:00</span>
+          <span id="time-remaining">-0:00</span>
+        </div>
+      </div>
+
+      <div class="player-controls-row">
+        <button class="sub-action-btn" id="btn-lyrics" aria-label="Tekst">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-4H7V7h10v2z"/>
+          </svg>
+        </button>
+
+        <div class="player-transport">
+          <button class="ctrl-btn" id="btn-prev" aria-label="Poprzedni">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/>
+            </svg>
+          </button>
+          <button class="ctrl-btn" id="btn-play" aria-label="Odtwarzaj / Pauza">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+          <button class="ctrl-btn" id="btn-next" aria-label="Następny">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/>
+            </svg>
+          </button>
+        </div>
+
+        <button class="sub-action-btn" id="btn-queue" aria-label="Kolejka">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h12v2H3v-2z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. BIBLIOTEKA -->
+  <section id="view-library" class="view">
+    <div class="lib-header" id="lib-header">
+      <h1 id="lib-title">Biblioteka</h1>
+      <div class="lib-actions">
+        <button class="pill-btn" id="btn-add">+ Dodaj</button>
+        <button class="pill-btn" id="btn-clear">🗑</button>
+      </div>
+    </div>
+    <div id="status"></div>
+    <button class="back-btn" id="lib-back" style="display:none;">‹ Wróć</button>
+    <div id="lib-content"></div>
+  </section>
+
+  <!-- 5. SZUKAJ -->
+  <section id="view-search" class="view">
+    <div class="lib-header">
+      <h1>Szukaj</h1>
+    </div>
+    <div class="search-wrap">
+      <input type="search" id="search-input" placeholder="Utwory, wykonawcy, albumy...">
+      <button id="search-clear" aria-label="Wyczyść">✕</button>
+    </div>
+    <ul id="search-results" class="item-list"></ul>
+  </section>
+
+  <!-- PANEL: MENU 3 KROPEK -->
+  <div class="sheet-backdrop" id="sheet-more">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="more-sheet-title">Opcje utworu</h3>
+        <button class="sheet-close" data-close="sheet-more">✕</button>
+      </div>
+      <ul class="sheet-menu">
+        <li id="opt-go-album">💿 Idź do albumu</li>
+        <li id="opt-go-artist">🎤 Idź do artysty</li>
+        <li id="opt-credits">✍️ Pokaż autorów</li>
+        <li id="opt-toggle-single">🎵 Oznacz jako singiel</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- PANEL: AUTORZY (COMPOSER) -->
+  <div class="sheet-backdrop" id="sheet-credits">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3>Autorzy</h3>
+        <button class="sheet-close" data-close="sheet-credits">✕</button>
+      </div>
+      <div id="credits-content"></div>
+    </div>
+  </div>
+
+  <!-- PANEL: OPCJE PO PRZYTRZYMANIU UTWORU -->
+  <div class="sheet-backdrop" id="sheet-track-actions">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="track-action-title">Utwór</h3>
+        <button class="sheet-close" data-close="sheet-track-actions">✕</button>
+      </div>
+      <ul class="sheet-menu">
+        <li id="opt-play-next">⏭ Odtwórz jako następne</li>
+        <li id="opt-add-queue">➕ Dodaj do kolejki</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
 
     /* ================= DOLNY PASEK LIQUID GLASS ================= */
     .glass-nav {
