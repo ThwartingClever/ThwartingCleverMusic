@@ -26,20 +26,10 @@ body.modal-open {
   touch-action: none;
 }
 
-#app-version {
-  position: fixed;
-  top: max(6px, env(safe-area-inset-top));
-  right: 12px;
-  font-size: 11px;
-  color: rgba(255,255,255,0.35);
-  z-index: 200;
-  pointer-events: none;
-}
-
 .view {
   display: none;
   min-height: 100vh;
-  padding: max(20px, env(safe-area-inset-top)) 20px 115px 20px;
+  padding: max(40px, calc(env(safe-area-inset-top) + 22px)) 20px 115px 20px;
 }
 .view.active { display: block; }
 
@@ -55,17 +45,22 @@ body.modal-open {
 
 /* ================= EKRAN ODTWARZANIA ================= */
 #view-player {
+  --nav-space: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
+  --controls-height: 124px;
   position: relative;
   height: 100dvh;
   min-height: 100vh;
   overflow: hidden;
-  padding: max(28px, calc(env(safe-area-inset-top) + 14px)) 20px calc(max(12px, env(safe-area-inset-bottom)) + 78px) 20px;
+  padding: max(42px, calc(env(safe-area-inset-top) + 24px)) 20px calc(var(--nav-space) + var(--controls-height)) 20px;
 }
 #view-player.active {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+}
+#view-player.active.compact {
   justify-content: flex-start;
-  gap: 14px;
+  padding-bottom: var(--nav-space);
 }
 
 /* Animowany Mesh Gradient w tle */
@@ -225,6 +220,7 @@ body.modal-open {
   flex-direction: row;
   align-items: center;
   gap: 12px;
+  margin-bottom: 10px;
 }
 #view-player.compact .player-cover-wrap {
   width: 52px;
@@ -242,16 +238,7 @@ body.modal-open {
 #view-player.compact #now-playing-title { font-size: 16px; }
 #view-player.compact #now-playing-artist { font-size: 14px; }
 
-/* Dolna część odtwarzacza — zawsze na tej samej pozycji pionowej */
-.player-bottom {
-  width: 100%;
-  max-width: 350px;
-  padding: 0 6px;
-  margin: 0 auto;
-  flex-shrink: 0;
-}
-
-/* Środkowy panel (Tekst / Kolejka) — wypełnia przestrzeń pomiędzy górą a stałym paskiem sterowania */
+/* Środkowy panel (Tekst / Kolejka) */
 .player-middle {
   display: none;
   flex: 1;
@@ -281,10 +268,10 @@ body.modal-open {
 
 /* Tekst w stylu Apple Music */
 #inline-lyrics {
-  padding: 20px 10px 120px 2px;
+  padding: 20px 10px 160px 2px;
   scroll-behavior: smooth;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
 }
 .lyric-line {
   font-size: 28px;
@@ -316,7 +303,7 @@ body.modal-open {
 }
 
 /* Kolejka w stylu Apple Music */
-#inline-queue { padding: 4px 0 20px 0; }
+#inline-queue { padding: 4px 0 150px 0; }
 .queue-top-row {
   display: flex;
   align-items: center;
@@ -341,6 +328,26 @@ body.modal-open {
 .queue-clear-btn:active, .queue-clear-btn.touch-active {
   background: rgba(255,255,255,0.14);
   color: #fff;
+}
+
+/* Dolna część odtwarzacza — ZAWSZE w tym samym miejscu, chowa się płynnie w dół przy przewijaniu */
+.player-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: var(--nav-space);
+  width: calc(100% - 40px);
+  max-width: 350px;
+  padding: 10px 6px 0 6px;
+  z-index: 20;
+  transform: translate(-50%, 0);
+  opacity: 1;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+.player-bottom.controls-hidden {
+  transform: translate(-50%, 135%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Relatywny pasek postępu */
@@ -429,7 +436,86 @@ body.modal-open {
   color: #111;
 }
 
-/* ================= PANELE WYSUWANE (MENU / AUTORZY) ================= */
+/* ================= ZAKŁADKA ZARZĄDZAJ ================= */
+.manage-section {
+  margin-bottom: 24px;
+}
+.manage-section-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: rgba(255,255,255,0.45);
+  margin: 0 0 10px 4px;
+  font-weight: 600;
+}
+.manage-card {
+  background: #1c1c1e;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 0.5px solid rgba(255,255,255,0.08);
+}
+.manage-action-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 0.5px solid rgba(255,255,255,0.1);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  padding: 15px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.manage-action-btn:last-child { border-bottom: none; }
+.manage-action-btn:active, .manage-action-btn.touch-active {
+  background: rgba(255,255,255,0.12);
+}
+.manage-action-btn.danger {
+  color: #ff453a;
+}
+.manage-action-btn.primary {
+  color: #4da3ff;
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.stat-card {
+  background: #1c1c1e;
+  border-radius: 16px;
+  padding: 14px 16px;
+  border: 0.5px solid rgba(255,255,255,0.08);
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.stat-label {
+  font-size: 13px;
+  color: rgba(255,255,255,0.55);
+  margin-top: 4px;
+}
+.manage-info-row {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+.manage-info-val {
+  color: rgba(255,255,255,0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================= PANELE WYSUWANE (MENU / AUTORZY / OKŁADKA) ================= */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -464,6 +550,10 @@ body.modal-open {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
+  padding-right: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sheet-close {
   background: rgba(255,255,255,0.12);
@@ -474,6 +564,7 @@ body.modal-open {
   border-radius: 50%;
   font-size: 16px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .sheet-menu {
   list-style: none;
@@ -495,6 +586,9 @@ body.modal-open {
 .sheet-menu li:last-child { border-bottom: none; }
 .sheet-menu li:active, .sheet-menu li.touch-active {
   background: rgba(255,255,255,0.16);
+}
+.sheet-menu li.danger {
+  color: #ff453a;
 }
 
 .credits-box {
@@ -524,37 +618,26 @@ body.modal-open {
   font-weight: 600;
 }
 
+.cover-pick-check {
+  color: #4da3ff;
+  font-size: 18px;
+  font-weight: 700;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
 /* ================= BIBLIOTEKA ================= */
 .lib-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16px;
-  padding-top: 8px;
+  padding-top: 4px;
 }
 .lib-header h1 {
   font-size: 32px;
   font-weight: 700;
   margin: 0;
-}
-.lib-actions {
-  display: flex;
-  gap: 8px;
-}
-.pill-btn {
-  background: rgba(255,255,255,0.12);
-  color: #fff;
-  border: none;
-  border-radius: 18px;
-  padding: 7px 13px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.12s ease, transform 0.12s ease;
-}
-.pill-btn:active, .pill-btn.touch-active {
-  background: rgba(255,255,255,0.26);
-  transform: scale(0.95);
 }
 .back-btn {
   background: none;
@@ -576,8 +659,8 @@ body.modal-open {
 }
 #status {
   font-size: 13px;
-  color: rgba(255,255,255,0.55);
-  margin-bottom: 10px;
+  color: rgba(255,255,255,0.65);
+  margin: 10px 4px 0 4px;
   min-height: 0;
 }
 .menu-list, .item-list {
@@ -667,6 +750,12 @@ body.modal-open {
   background: #1c1c1e;
   box-shadow: 0 16px 40px rgba(0,0,0,0.65);
   margin-bottom: 16px;
+  transition: transform 0.16s ease, filter 0.16s ease;
+  cursor: pointer;
+}
+.album-hero-cover.touch-active {
+  transform: scale(0.96);
+  filter: brightness(0.78);
 }
 .album-hero-title {
   font-size: 22px;
@@ -832,7 +921,7 @@ body.modal-open {
 
 #toast {
   position: fixed;
-  top: max(16px, calc(env(safe-area-inset-top) + 8px));
+  top: max(20px, calc(env(safe-area-inset-top) + 12px));
   left: 50%;
   transform: translate(-50%, -20px);
   background: rgba(44, 44, 48, 0.92);
