@@ -51,7 +51,7 @@
       text-align: center;
     }
 
-    /* ================= EKRAN ODTWARZANIA ================= */
+/* ================= EKRAN ODTWARZANIA ================= */
     #view-player {
       position: relative;
       height: 100dvh;
@@ -62,6 +62,9 @@
     #view-player.active {
       display: flex;
       flex-direction: column;
+      justify-content: center;
+    }
+    #view-player.active.compact {
       justify-content: space-between;
     }
 
@@ -136,20 +139,19 @@
       100% { transform: translate(-14%, -16%) scale(1.18); }
     }
 
-    /* Górna część (okładka + tytuł) */
+    /* Górna część (okładka szersza niż tytuł + 3 kropki) */
     .player-top {
       width: 100%;
-      max-width: 340px;
-      margin: 0 auto;
+      max-width: 350px;
+      margin: 0 auto 14px auto;
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
     }
     .player-cover-wrap {
       width: 100%;
-      max-width: 310px;
       aspect-ratio: 1 / 1;
-      margin: 8px auto 24px auto;
+      margin: 0 auto 24px auto;
       border-radius: 14px;
       overflow: hidden;
       background: rgba(255,255,255,0.08);
@@ -157,7 +159,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: width 0.28s ease, height 0.28s ease, border-radius 0.28s ease, margin 0.28s ease;
+      will-change: transform;
     }
     #cover-art {
       width: 100%;
@@ -171,11 +173,13 @@
     }
     .player-meta-row {
       width: 100%;
+      padding: 0 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       min-width: 0;
+      will-change: transform;
     }
     .player-meta {
       min-width: 0;
@@ -188,7 +192,6 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: font-size 0.2s ease;
     }
     #now-playing-artist {
       font-size: 17px;
@@ -197,7 +200,6 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: font-size 0.2s ease;
     }
     .more-btn {
       width: 34px;
@@ -224,12 +226,14 @@
     #view-player.compact .player-cover-wrap {
       width: 52px;
       height: 52px;
-      max-width: 52px;
       margin: 0;
       border-radius: 8px;
       box-shadow: 0 6px 18px rgba(0,0,0,0.45);
       flex-shrink: 0;
       cursor: pointer;
+    }
+    #view-player.compact .player-meta-row {
+      padding: 0;
     }
     #view-player.compact #cover-placeholder { font-size: 22px; }
     #view-player.compact #now-playing-title { font-size: 16px; }
@@ -241,7 +245,7 @@
       flex: 1;
       min-height: 0;
       width: 100%;
-      max-width: 340px;
+      max-width: 350px;
       margin: 0 auto 8px auto;
       position: relative;
     }
@@ -260,7 +264,7 @@
     .inline-panel::-webkit-scrollbar { display: none; }
     .inline-panel.active { display: block; }
 
-    /* Tekst w stylu Apple Music (powiększony + aktywny jako drugi wers) */
+    /* Tekst w stylu Apple Music */
     #inline-lyrics {
       padding: 20px 2px 120px 2px;
       scroll-behavior: smooth;
@@ -314,16 +318,18 @@
     }
     .queue-clear-btn:active { opacity: 0.5; }
 
-    /* Dolna część odtwarzacza */
+    /* Dolna część odtwarzacza (pod tytułem w widoku okładki, na dole przy tekście/kolejce) */
     .player-bottom {
       width: 100%;
-      max-width: 340px;
+      max-width: 350px;
+      padding: 0 6px;
       margin: 0 auto;
       flex-shrink: 0;
+      will-change: transform;
     }
 
     /* Relatywny pasek postępu */
-    .seek-wrap { margin-bottom: 14px; }
+    .seek-wrap { margin-bottom: 12px; }
     .seek-touch-area {
       padding: 10px 0;
       cursor: pointer;
@@ -354,7 +360,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Jeden rząd sterowania: [Tekst]  [◄◄] [▶] [►►]  [Kolejka] */
+    /* Jeden rząd sterowania */
     .player-controls-row {
       display: flex;
       align-items: center;
@@ -398,7 +404,7 @@
       background: rgba(255,255,255,0.85);
       color: #111;
     }
-
+    
     /* ================= PANELE WYSUWANE (MENU / AUTORZY) ================= */
     .sheet-backdrop {
       position: fixed;
@@ -757,10 +763,39 @@
     .nav-item[data-tab="player"].active {
       color: #4da3ff;
     }
+    .item-list li, .album-tracklist li {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #toast {
+      position: fixed;
+      top: max(16px, calc(env(safe-area-inset-top) + 8px));
+      left: 50%;
+      transform: translate(-50%, -20px);
+      background: rgba(44, 44, 48, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      z-index: 400;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
   </style>
 </head>
 <body>
-  <div id="app-version">v20</div>
+  <div id="app-version">v21</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -913,6 +948,22 @@
     </div>
   </div>
 
+  <!-- PANEL: OPCJE PO PRZYTRZYMANIU UTWORU -->
+  <div class="sheet-backdrop" id="sheet-track-actions">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="track-action-title">Utwór</h3>
+        <button class="sheet-close" data-close="sheet-track-actions">✕</button>
+      </div>
+      <ul class="sheet-menu">
+        <li id="opt-play-next">⏭ Odtwórz jako następne</li>
+        <li id="opt-add-queue">➕ Dodaj do kolejki</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  
   <!-- DOLNY PASEK LIQUID GLASS -->
   <nav class="glass-nav">
     <button class="nav-item" data-tab="home">
