@@ -1,20 +1,15 @@
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body:not(.allow-select) {
+  -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  -webkit-touch-callout: none;
 }
 
 input, textarea {
+  -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
-  -webkit-touch-callout: default;
-}
-
-img {
-  -webkit-user-drag: none;
-  pointer-events: none;
 }
 
 body {
@@ -69,10 +64,8 @@ body.modal-open {
 #view-player.active {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-}
-#view-player.active.compact {
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 14px;
 }
 
 /* Animowany Mesh Gradient w tle */
@@ -150,7 +143,7 @@ body.modal-open {
 .player-top {
   width: 100%;
   max-width: 350px;
-  margin: 0 auto 14px auto;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -220,11 +213,11 @@ body.modal-open {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.12s ease, transform 0.12s ease;
+  transition: background 0.14s ease, transform 0.14s ease;
 }
-.more-btn.is-pressed {
+.more-btn:active, .more-btn.touch-active {
   background: rgba(255,255,255,0.28);
-  transform: scale(0.93);
+  transform: scale(0.92);
 }
 
 /* Tryb zwinięty (Tekst / Kolejka) */
@@ -232,7 +225,6 @@ body.modal-open {
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
 }
 #view-player.compact .player-cover-wrap {
   width: 52px;
@@ -250,15 +242,25 @@ body.modal-open {
 #view-player.compact #now-playing-title { font-size: 16px; }
 #view-player.compact #now-playing-artist { font-size: 14px; }
 
-/* Środkowy panel (Tekst / Kolejka) */
+/* Dolna część odtwarzacza — zawsze na tej samej pozycji pionowej */
+.player-bottom {
+  width: 100%;
+  max-width: 350px;
+  padding: 0 6px;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+/* Środkowy panel (Tekst / Kolejka) — wypełnia przestrzeń pomiędzy górą a stałym paskiem sterowania */
 .player-middle {
   display: none;
   flex: 1;
   min-height: 0;
   width: 100%;
   max-width: 350px;
-  margin: 0 auto 8px auto;
+  margin: 0 auto;
   position: relative;
+  overflow-x: hidden;
 }
 #view-player.compact .player-middle {
   display: flex;
@@ -269,6 +271,8 @@ body.modal-open {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -277,7 +281,7 @@ body.modal-open {
 
 /* Tekst w stylu Apple Music */
 #inline-lyrics {
-  padding: 20px 2px 120px 2px;
+  padding: 20px 10px 120px 2px;
   scroll-behavior: smooth;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
@@ -288,13 +292,17 @@ body.modal-open {
   line-height: 1.28;
   color: rgba(255, 255, 255, 0.34);
   margin: 0 0 20px 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  touch-action: pan-y;
   cursor: pointer;
   transition: color 0.22s ease, transform 0.22s ease;
   transform-origin: left center;
 }
 .lyric-line.active {
   color: #fff;
-  transform: scale(1.03);
+  transform: scale(1.02);
 }
 .lyric-plain {
   font-size: 21px;
@@ -302,6 +310,8 @@ body.modal-open {
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.88);
   white-space: pre-wrap;
+  overflow-wrap: break-word;
+  touch-action: pan-y;
   margin: 0;
 }
 
@@ -325,18 +335,12 @@ body.modal-open {
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
-  padding: 4px 0;
+  padding: 4px 8px;
+  border-radius: 8px;
 }
-.queue-clear-btn:active { opacity: 0.5; }
-
-/* Dolna część odtwarzacza */
-.player-bottom {
-  width: 100%;
-  max-width: 350px;
-  padding: 0 6px;
-  margin: 0 auto;
-  flex-shrink: 0;
-  will-change: transform;
+.queue-clear-btn:active, .queue-clear-btn.touch-active {
+  background: rgba(255,255,255,0.14);
+  color: #fff;
 }
 
 /* Relatywny pasek postępu */
@@ -389,13 +393,18 @@ body.modal-open {
   border: none;
   color: #fff;
   padding: 6px;
+  border-radius: 50%;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  transition: transform 0.12s ease, opacity 0.12s ease, background 0.12s ease;
 }
-.ctrl-btn:active { transform: scale(0.88); opacity: 0.7; }
+.ctrl-btn:active, .ctrl-btn.touch-active {
+  transform: scale(0.88);
+  opacity: 0.7;
+  background: rgba(255,255,255,0.14);
+}
 
 .sub-action-btn {
   width: 40px;
@@ -408,8 +417,12 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.14s ease;
   flex-shrink: 0;
+}
+.sub-action-btn.touch-active:not(.active) {
+  background: rgba(255,255,255,0.16);
+  color: #fff;
 }
 .sub-action-btn.active {
   background: rgba(255,255,255,0.85);
@@ -468,20 +481,20 @@ body.modal-open {
   margin: 0;
 }
 .sheet-menu li {
-  padding: 15px 12px;
-  margin: 0 -8px;
-  border-bottom: 0.5px solid rgba(255,255,255,0.12);
+  padding: 15px 10px;
+  margin: 0 -10px;
   border-radius: 12px;
+  border-bottom: 0.5px solid rgba(255,255,255,0.12);
   font-size: 17px;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 12px;
-  transition: background-color 0.12s ease;
+  transition: background 0.12s ease;
 }
 .sheet-menu li:last-child { border-bottom: none; }
-.sheet-menu li.is-pressed {
-  background-color: rgba(255,255,255,0.15);
+.sheet-menu li:active, .sheet-menu li.touch-active {
+  background: rgba(255,255,255,0.16);
 }
 
 .credits-box {
@@ -537,9 +550,9 @@ body.modal-open {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.12s ease, transform 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
-.pill-btn.is-pressed {
+.pill-btn:active, .pill-btn.touch-active {
   background: rgba(255,255,255,0.26);
   transform: scale(0.95);
 }
@@ -549,11 +562,17 @@ body.modal-open {
   color: #fa2d48;
   font-size: 16px;
   font-weight: 500;
-  padding: 4px 0 12px 0;
+  padding: 4px 8px 12px 4px;
+  border-radius: 10px;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 4px;
+  transition: background 0.12s ease, opacity 0.12s ease;
+}
+.back-btn:active, .back-btn.touch-active {
+  background: rgba(250, 45, 72, 0.15);
+  opacity: 0.8;
 }
 #status {
   font-size: 13px;
@@ -570,15 +589,15 @@ body.modal-open {
   display: flex;
   align-items: center;
   padding: 14px 10px;
-  margin: 0 -8px;
+  margin: 0 -10px;
   border-radius: 12px;
   border-bottom: 0.5px solid rgba(255,255,255,0.14);
   font-size: 19px;
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background 0.12s ease;
 }
-.menu-list li.is-pressed {
-  background-color: rgba(255,255,255,0.14);
+.menu-list li:active, .menu-list li.touch-active {
+  background: rgba(255,255,255,0.14);
 }
 .menu-list li svg {
   width: 22px;
@@ -596,15 +615,15 @@ body.modal-open {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 10px;
+  padding: 10px 8px;
   margin: 0 -8px;
   border-radius: 12px;
   border-bottom: 0.5px solid rgba(255,255,255,0.12);
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background 0.12s ease;
 }
-.item-list li.is-pressed {
-  background-color: rgba(255,255,255,0.15);
+.item-list li:active, .item-list li.touch-active {
+  background: rgba(255,255,255,0.14);
 }
 .item-list li.active .item-title { color: #fa2d48; }
 .item-thumb {
@@ -679,9 +698,9 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: background-color 0.12s ease, transform 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
-.album-play-btn.is-pressed {
+.album-play-btn:active, .album-play-btn.touch-active {
   background: rgba(255,255,255,0.24);
   transform: scale(0.96);
 }
@@ -696,15 +715,15 @@ body.modal-open {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 13px 10px;
+  padding: 13px 8px;
   margin: 0 -8px;
   border-radius: 12px;
   border-bottom: 0.5px solid rgba(255,255,255,0.12);
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background 0.12s ease;
 }
-.album-tracklist li.is-pressed {
-  background-color: rgba(255,255,255,0.15);
+.album-tracklist li:active, .album-tracklist li.touch-active {
+  background: rgba(255,255,255,0.14);
 }
 .album-tracklist li.active .item-title { color: #fa2d48; }
 .track-num {
@@ -796,7 +815,11 @@ body.modal-open {
   cursor: pointer;
   padding: 6px 8px;
   border-radius: 22px;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+.nav-item.touch-active {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(0.94);
 }
 .nav-item svg { width: 23px; height: 23px; }
 .nav-item.active {
@@ -807,7 +830,6 @@ body.modal-open {
   color: #4da3ff;
 }
 
-/* ================= POWIADOMIENIE (TOAST) ================= */
 #toast {
   position: fixed;
   top: max(16px, calc(env(safe-area-inset-top) + 8px));
