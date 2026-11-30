@@ -19,6 +19,10 @@
       min-height: 100vh;
       overflow-x: hidden;
     }
+    body.modal-open {
+      overflow: hidden;
+      touch-action: none;
+    }
 
     #app-version {
       position: fixed;
@@ -47,7 +51,7 @@
       text-align: center;
     }
 
-    /* ================= EKRAN ODTWARZANIA (NORMALNY + ZWINIĘTY) ================= */
+    /* ================= EKRAN ODTWARZANIA ================= */
     #view-player {
       position: relative;
       height: 100dvh;
@@ -60,14 +64,76 @@
       flex-direction: column;
       justify-content: space-between;
     }
+
+    /* Animowany Mesh Gradient w tle */
     #player-bg {
+      --c1: rgb(32, 34, 44);
+      --c2: rgb(20, 22, 30);
+      --c3: rgb(28, 30, 38);
+      --c4: rgb(14, 15, 20);
       position: fixed;
-      inset: -40px;
-      background-size: cover;
-      background-position: center;
-      filter: blur(55px) brightness(0.42) saturate(1.4);
+      inset: 0;
+      background: #0c0d10;
+      overflow: hidden;
       z-index: -1;
-      transition: background-image 0.5s ease;
+      pointer-events: none;
+    }
+    #player-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 40%, rgba(0,0,0,0.18), rgba(0,0,0,0.52));
+    }
+    .mesh-blob {
+      position: absolute;
+      width: 90vmax;
+      height: 90vmax;
+      border-radius: 50%;
+      filter: blur(75px);
+      opacity: 0.85;
+      will-change: transform;
+      transition: background 1.2s ease;
+    }
+    .blob-1 {
+      top: -30%;
+      left: -25%;
+      background: radial-gradient(circle, var(--c1) 0%, transparent 70%);
+      animation: float1 20s ease-in-out infinite alternate;
+    }
+    .blob-2 {
+      top: -20%;
+      right: -30%;
+      background: radial-gradient(circle, var(--c2) 0%, transparent 70%);
+      animation: float2 24s ease-in-out infinite alternate;
+    }
+    .blob-3 {
+      bottom: -30%;
+      left: -20%;
+      background: radial-gradient(circle, var(--c3) 0%, transparent 70%);
+      animation: float3 22s ease-in-out infinite alternate;
+    }
+    .blob-4 {
+      bottom: -25%;
+      right: -25%;
+      background: radial-gradient(circle, var(--c4) 0%, transparent 70%);
+      animation: float4 26s ease-in-out infinite alternate;
+    }
+
+    @keyframes float1 {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(16%, 14%) scale(1.15); }
+    }
+    @keyframes float2 {
+      0%   { transform: translate(0, 0) scale(1.05); }
+      100% { transform: translate(-15%, 18%) scale(0.95); }
+    }
+    @keyframes float3 {
+      0%   { transform: translate(0, 0) scale(1.1); }
+      100% { transform: translate(18%, -14%) scale(1); }
+    }
+    @keyframes float4 {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-14%, -16%) scale(1.18); }
     }
 
     /* Górna część (okładka + tytuł) */
@@ -148,7 +214,7 @@
     }
     .more-btn:active { opacity: 0.6; }
 
-    /* Tryb zwinięty (gdy otwarty Tekst lub Kolejka) */
+    /* Tryb zwinięty (Tekst / Kolejka) */
     #view-player.compact .player-top {
       flex-direction: row;
       align-items: center;
@@ -165,17 +231,11 @@
       flex-shrink: 0;
       cursor: pointer;
     }
-    #view-player.compact #cover-placeholder {
-      font-size: 22px;
-    }
-    #view-player.compact #now-playing-title {
-      font-size: 16px;
-    }
-    #view-player.compact #now-playing-artist {
-      font-size: 14px;
-    }
+    #view-player.compact #cover-placeholder { font-size: 22px; }
+    #view-player.compact #now-playing-title { font-size: 16px; }
+    #view-player.compact #now-playing-artist { font-size: 14px; }
 
-    /* Środkowy panel (Tekst / Kolejka w miejscu) */
+    /* Środkowy panel (Tekst / Kolejka) */
     .player-middle {
       display: none;
       flex: 1;
@@ -200,41 +260,38 @@
     .inline-panel::-webkit-scrollbar { display: none; }
     .inline-panel.active { display: block; }
 
-    /* Tekst w stylu Apple Music */
+    /* Tekst w stylu Apple Music (powiększony + aktywny jako drugi wers) */
     #inline-lyrics {
-      padding: 28px 2px 60px 2px;
+      padding: 20px 2px 120px 2px;
       scroll-behavior: smooth;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
-      mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 84%, transparent 100%);
     }
     .lyric-line {
-      font-size: 25px;
+      font-size: 28px;
       font-weight: 700;
-      line-height: 1.32;
+      line-height: 1.28;
       color: rgba(255, 255, 255, 0.34);
-      margin: 0 0 18px 0;
+      margin: 0 0 20px 0;
       cursor: pointer;
-      transition: color 0.22s ease, transform 0.22s ease, filter 0.22s ease;
+      transition: color 0.22s ease, transform 0.22s ease;
       transform-origin: left center;
     }
     .lyric-line.active {
       color: #fff;
       transform: scale(1.03);
-      filter: none;
     }
     .lyric-plain {
-      font-size: 19px;
+      font-size: 21px;
       font-weight: 600;
-      line-height: 1.55;
+      line-height: 1.5;
       color: rgba(255, 255, 255, 0.88);
       white-space: pre-wrap;
       margin: 0;
     }
 
     /* Kolejka w stylu Apple Music */
-    #inline-queue {
-      padding: 4px 0 20px 0;
-    }
+    #inline-queue { padding: 4px 0 20px 0; }
     .queue-top-row {
       display: flex;
       align-items: center;
@@ -257,7 +314,7 @@
     }
     .queue-clear-btn:active { opacity: 0.5; }
 
-    /* Dolna część odtwarzacza (zawsze widoczna) */
+    /* Dolna część odtwarzacza */
     .player-bottom {
       width: 100%;
       max-width: 340px;
@@ -265,10 +322,8 @@
       flex-shrink: 0;
     }
 
-    /* Relatywny pasek postępu (styl Apple Music) */
-    .seek-wrap {
-      margin-bottom: 10px;
-    }
+    /* Relatywny pasek postępu */
+    .seek-wrap { margin-bottom: 14px; }
     .seek-touch-area {
       padding: 10px 0;
       cursor: pointer;
@@ -282,9 +337,7 @@
       overflow: hidden;
       transition: transform 0.14s ease;
     }
-    .seek-touch-area.dragging .seek-track {
-      transform: scaleY(1.6);
-    }
+    .seek-touch-area.dragging .seek-track { transform: scaleY(1.6); }
     #seek-fill {
       width: 0%;
       height: 100%;
@@ -301,18 +354,24 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .player-controls {
-      max-width: 260px;
-      margin: 0 auto 10px auto;
+    /* Jeden rząd sterowania: [Tekst]  [◄◄] [▶] [►►]  [Kolejka] */
+    .player-controls-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      margin: 0 auto 6px auto;
+    }
+    .player-transport {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
     }
     .ctrl-btn {
       background: none;
       border: none;
       color: #fff;
-      padding: 8px;
+      padding: 6px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -321,11 +380,6 @@
     }
     .ctrl-btn:active { transform: scale(0.88); opacity: 0.7; }
 
-    .player-bottom-actions {
-      display: flex;
-      justify-content: center;
-      gap: 44px;
-    }
     .sub-action-btn {
       width: 40px;
       height: 40px;
@@ -338,6 +392,7 @@
       align-items: center;
       justify-content: center;
       transition: background 0.18s ease, color 0.18s ease;
+      flex-shrink: 0;
     }
     .sub-action-btn.active {
       background: rgba(255,255,255,0.85);
@@ -355,6 +410,7 @@
       display: none;
       align-items: flex-end;
       justify-content: center;
+      touch-action: none;
     }
     .sheet-backdrop.open { display: flex; }
     .sheet {
@@ -365,6 +421,7 @@
       border-radius: 22px 22px 0 0;
       padding: 16px 20px max(24px, env(safe-area-inset-bottom)) 20px;
       overflow-y: auto;
+      overscroll-behavior: contain;
       border-top: 1px solid rgba(255,255,255,0.12);
     }
     .sheet-header {
@@ -703,7 +760,7 @@
   </style>
 </head>
 <body>
-  <div id="app-version">v19</div>
+  <div id="app-version">v20</div>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
 
@@ -725,7 +782,12 @@
 
   <!-- 3. ODTWARZANIE -->
   <section id="view-player" class="view active">
-    <div id="player-bg"></div>
+    <div id="player-bg">
+      <div class="mesh-blob blob-1"></div>
+      <div class="mesh-blob blob-2"></div>
+      <div class="mesh-blob blob-3"></div>
+      <div class="mesh-blob blob-4"></div>
+    </div>
 
     <div class="player-top">
       <div class="player-cover-wrap" id="cover-wrap">
@@ -764,30 +826,31 @@
         </div>
       </div>
 
-      <div class="player-controls">
-        <button class="ctrl-btn" id="btn-prev" aria-label="Poprzedni">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/>
-          </svg>
-        </button>
-        <button class="ctrl-btn" id="btn-play" aria-label="Odtwarzaj / Pauza">
-          <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5v14l11-7z"/>
-          </svg>
-        </button>
-        <button class="ctrl-btn" id="btn-next" aria-label="Następny">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="player-bottom-actions">
+      <div class="player-controls-row">
         <button class="sub-action-btn" id="btn-lyrics" aria-label="Tekst">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
             <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-4H7V7h10v2z"/>
           </svg>
         </button>
+
+        <div class="player-transport">
+          <button class="ctrl-btn" id="btn-prev" aria-label="Poprzedni">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/>
+            </svg>
+          </button>
+          <button class="ctrl-btn" id="btn-play" aria-label="Odtwarzaj / Pauza">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+          <button class="ctrl-btn" id="btn-next" aria-label="Następny">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/>
+            </svg>
+          </button>
+        </div>
+
         <button class="sub-action-btn" id="btn-queue" aria-label="Kolejka">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
             <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h12v2H3v-2z"/>
