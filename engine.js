@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v24';
+const APP_VERSION = 'v25';
 
 const audio = document.getElementById('audio-player');
 const viewPlayer = document.getElementById('view-player');
@@ -284,7 +284,7 @@ function setPlayerMode(mode) {
   inlineLyricsEl.classList.toggle('active', playerMode === 'lyrics');
   inlineQueueEl.classList.toggle('active', playerMode === 'queue');
 
-  if (playerMode === 'lyrics') renderLyrics();
+  if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
 
   if (isPlayerVisible && firstCover && firstCover.width > 0) {
@@ -367,7 +367,7 @@ function parseLRC(rawText) {
   return result;
 }
 
-function renderLyrics() {
+function renderLyrics(instant = true) {
   const track = getCurrentTrack();
   inlineLyricsEl.innerHTML = '';
   inlineLyricsEl.scrollLeft = 0;
@@ -396,11 +396,11 @@ function renderLyrics() {
         audio.currentTime = item.time;
         if (audio.paused) audio.play().catch(() => {});
         updatePositionState();
-        syncLyrics(audio.currentTime, true);
+        syncLyrics(audio.currentTime, true, false);
       };
       inlineLyricsEl.appendChild(p);
     });
-    syncLyrics(audio.currentTime, true);
+    syncLyrics(audio.currentTime, true, instant);
   } else {
     const p = document.createElement('p');
     p.className = 'lyric-plain';
@@ -409,7 +409,10 @@ function renderLyrics() {
   }
 }
 
-function syncLyrics(currentTime, forceScroll = false) {
+// Stała kotwica aktywnego wersu (ok. 76px od góry kontenera tekstu — dłuższy poprzedni wers zanika u góry)
+const LYRIC_ANCHOR_OFFSET = 76;
+
+function syncLyrics(currentTime, forceScroll = false, instant = false) {
   if (parsedLyrics.length === 0 || playerMode !== 'lyrics') return;
 
   let newIdx = -1;
@@ -431,15 +434,18 @@ function syncLyrics(currentTime, forceScroll = false) {
       const currEl = inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
       if (currEl) {
         currEl.classList.add('active');
-        const oneBefore = activeLyricIndex > 0
-          ? inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex - 1}"]`)
-          : null;
-        const targetTop = oneBefore
-          ? Math.max(0, oneBefore.offsetTop - 16)
-          : Math.max(0, currEl.offsetTop - 16);
+        const targetTop = Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET);
         lastAutoScrollAt = Date.now();
-        inlineLyricsEl.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
+        if (instant) {
+          inlineLyricsEl.scrollTop = targetTop;
+          inlineLyricsEl.scrollLeft = 0;
+        } else {
+          inlineLyricsEl.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
+        }
       }
+    } else if (instant) {
+      lastAutoScrollAt = Date.now();
+      inlineLyricsEl.scrollTop = 0;
     }
   }
 }
@@ -819,7 +825,7 @@ function resetPlayerToEmpty() {
   timeCurrentEl.textContent = '0:00';
   timeRemainingEl.textContent = '-0:00';
   btnPlay.innerHTML = SVG_PLAY;
-  if (playerMode === 'lyrics') renderLyrics();
+  if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
 }
 
@@ -897,7 +903,7 @@ async function deleteTracksByIds(ids, toastMsg = 'Usunięto z biblioteki') {
   }
 
   if (playerMode === 'queue') renderInlineQueue();
-  if (playerMode === 'lyrics') renderLyrics();
+  if (playerMode === 'lyrics') renderLyrics(true);
   showToast(toastMsg);
 }
 
@@ -1131,6 +1137,7 @@ function openAlbumCoverPicker(albumName, albumTracks) {
       saveAlbumCoversMap();
       closeSheet('sheet-album-cover');
       renderLibrary();
+      renderSearch();
       showToast('Zmieniono okładkę albumu');
     };
     ul.appendChild(li);
@@ -1204,7 +1211,7 @@ document.getElementById('opt-long-delete').onclick = () => {
   const confirmMsg = payload.kind === 'album'
     ? `Usunąć cały album „${payload.title}” (${payload.items.length} utw.) z biblioteki?`
     : payload.kind === 'artist'
-      ? `Usunąć wszystkich utworów wykonawcy „${payload.title}” (${payload.items.length} utw.) z biblioteki?`
+      ? `Usunąć wszystkie utwory wykonawcy „${payload.title}” (${payload.items.length} utw.) z biblioteki?`
       : `Usunąć utwór „${payload.title}” z biblioteki?`;
 
   if (!confirm(confirmMsg)) return;
@@ -1251,7 +1258,7 @@ function playCurrent(openPlayer = false) {
   savePlaybackState();
   updateMediaSession(track);
   renderLibrary();
-  if (playerMode === 'lyrics') renderLyrics();
+  if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
   if (openPlayer) switchTab('player');
 }
@@ -1339,6 +1346,7 @@ document.getElementById('opt-toggle-single').onclick = async () => {
   closeSheet('sheet-more');
   renderManageStats();
   renderLibrary();
+  renderSearch();
 };
 
 document.getElementById('opt-more-delete').onclick = () => {
@@ -1445,7 +1453,7 @@ function renderTrackItems(list, container, onPick, showCredits = false) {
   container.appendChild(ul);
 }
 
-function renderAlbumList(albumTracksPool, container, fromArtist = null) {
+function renderAlbumList(albumTracksPool, container, fromArtist = null, onAlbumClick = null) {
   const albumGroups = new Map();
   albumTracksPool.forEach(t => {
     if (!isTrackSingle(t)) {
@@ -1470,8 +1478,12 @@ function renderAlbumList(albumTracksPool, container, fromArtist = null) {
       li,
       { title: albumName, items: sorted, track: null, kind: 'album', showCredits: false },
       () => {
-        libState = { screen: 'albums', filter: albumName, fromArtist };
-        renderLibrary();
+        if (onAlbumClick) {
+          onAlbumClick(albumName);
+        } else {
+          libState = { screen: 'albums', filter: albumName, fromArtist };
+          renderLibrary();
+        }
       }
     );
     ul.appendChild(li);
@@ -1655,20 +1667,84 @@ libBack.onclick = () => {
   renderLibrary();
 };
 
-// ================= WYSZUKIWARKA =================
+// ================= WYSZUKIWARKA (WYKONAWCY / ALBUMY / UTWORY) =================
 function renderSearch() {
   const raw = searchInput.value;
   searchClear.style.display = raw.length > 0 ? 'flex' : 'none';
   const q = raw.trim().toLowerCase();
   searchResults.innerHTML = '';
-  const list = tracks.filter(track =>
+
+  const matchingArtists = [...new Set(tracks.map(t => t.albumArtist))]
+    .filter(name => !q || name.toLowerCase().includes(q))
+    .sort((a, b) => a.localeCompare(b));
+
+  const matchingAlbumTracks = tracks.filter(t =>
+    !isTrackSingle(t) &&
+    (!q || t.album.toLowerCase().includes(q) || t.albumArtist.toLowerCase().includes(q))
+  );
+
+  const matchingTracks = tracks.filter(track =>
     !q ||
     track.title.toLowerCase().includes(q) ||
     track.artist.toLowerCase().includes(q) ||
     track.albumArtist.toLowerCase().includes(q) ||
     track.album.toLowerCase().includes(q)
   );
-  renderTrackItems(list, searchResults, null, false);
+
+  let hasAny = false;
+
+  if (matchingArtists.length > 0) {
+    hasAny = true;
+    const lbl = document.createElement('div');
+    lbl.className = 'lib-section-label';
+    lbl.textContent = 'Wykonawcy';
+    searchResults.appendChild(lbl);
+
+    const ul = document.createElement('ul');
+    ul.className = 'item-list';
+    matchingArtists.forEach(artistName => {
+      const artistTracks = tracks.filter(t => t.albumArtist === artistName);
+      const li = document.createElement('li');
+      li.innerHTML = `<div class="item-info"><div class="item-title">${artistName}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
+      attachLongPressMenu(
+        li,
+        { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
+        () => {
+          libState = { screen: 'artists', filter: artistName, fromArtist: null };
+          switchTab('library');
+        }
+      );
+      ul.appendChild(li);
+    });
+    searchResults.appendChild(ul);
+  }
+
+  if (matchingAlbumTracks.length > 0) {
+    hasAny = true;
+    const lbl = document.createElement('div');
+    lbl.className = 'lib-section-label';
+    lbl.textContent = 'Albumy';
+    searchResults.appendChild(lbl);
+
+    renderAlbumList(matchingAlbumTracks, searchResults, null, (albumName) => {
+      libState = { screen: 'albums', filter: albumName, fromArtist: null };
+      switchTab('library');
+    });
+  }
+
+  if (matchingTracks.length > 0) {
+    hasAny = true;
+    const lbl = document.createElement('div');
+    lbl.className = 'lib-section-label';
+    lbl.textContent = 'Utwory';
+    searchResults.appendChild(lbl);
+
+    renderTrackItems(matchingTracks, searchResults, null, false);
+  }
+
+  if (!hasAny) {
+    searchResults.innerHTML = '<p class="search-empty">Brak wyników.</p>';
+  }
 }
 
 searchInput.addEventListener('input', renderSearch);
