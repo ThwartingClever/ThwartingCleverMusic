@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v32';
+const APP_VERSION = 'v33';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
@@ -53,6 +53,17 @@ let libState = { screen: 'root', filter: null, fromArtist: null };
 let playerMode = 'cover';
 const STORAGE_STATE_KEY = 'playerState_v1';
 const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
+const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
+let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
+
+function formatTrackArtist(track) {
+  if (!track) return '';
+  const base = track.artist || '';
+  if (alwaysShowProducers && track.composer && track.composer.trim()) {
+    return `${base} ♬${track.composer.trim()}`;
+  }
+  return base;
+}
 let albumCoversMap = {};
 let longPressPayload = null;
 let toastTimer = null;
@@ -571,7 +582,7 @@ function renderInlineQueue() {
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
     const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
-    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>${durHtml}`;
+    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${formatTrackArtist(track)}</div></div>${durHtml}`;
     li.onclick = () => {
       showPlayerControls();
       queueIndex = targetIdx;
@@ -1066,7 +1077,7 @@ async function deleteTracksByIds(ids, toastMsg = 'Usunięto z biblioteki') {
         audio.src = `./local-track/${nextTrack.id}`;
         audio.load();
         titleEl.textContent = nextTrack.title;
-        artistEl.textContent = nextTrack.artist;
+        artistEl.textContent = formatTrackArtist(nextTrack);
         updateSeekUI(0);
         if (nextTrack.hasCover) {
           const coverUrl = `./local-cover/${nextTrack.id}`;
@@ -1283,7 +1294,7 @@ function restorePlaybackState() {
     if (!track) return;
 
     titleEl.textContent = track.title;
-    artistEl.textContent = track.artist;
+    artistEl.textContent = formatTrackArtist(track);
 
     if (track.hasCover) {
       const coverUrl = `./local-cover/${track.id}`;
@@ -1512,7 +1523,7 @@ function startQueue(list, startIndex = 0, openPlayer = false) {
 
 function updateUIForCurrentTrack(track, openPlayer = false) {
   titleEl.textContent = track.title;
-  artistEl.textContent = track.artist;
+  artistEl.textContent = formatTrackArtist(track);
   updateSeekUI(0);
 
   if (track.hasCover) {
@@ -1728,13 +1739,13 @@ function getArtistAvatarTrack(artistTracks) {
   return artistTracks.find(t => t.hasCover) || null;
 }
 
-// ================= MENU 3 KROPEK I AUTORZY =================
-document.getElementById('btn-more').onclick = () => {
+// ================= MENU OPCJI UTWORU (PRZYTRZYMANIE TYTUŁU / ARTYSTY) I AUTORZY =================
+function openCurrentTrackMoreSheet() {
   const track = getCurrentTrack();
   if (!track) return;
   document.getElementById('more-sheet-title').textContent = track.title;
   openSheet('sheet-more');
-};
+}
 
 document.getElementById('opt-go-album').onclick = () => {
   const track = getCurrentTrack();
@@ -1750,6 +1761,13 @@ document.getElementById('opt-go-artist').onclick = () => {
   closeSheet('sheet-more');
   libState = { screen: 'artists', filter: track.albumArtist, fromArtist: null };
   switchTab('library');
+};
+
+document.getElementById('opt-credits').onclick = () => {
+  const track = getCurrentTrack();
+  if (!track) return;
+  closeSheet('sheet-more');
+  openCreditsModalForTrack(track);
 };
 
 document.getElementById('opt-more-delete').onclick = () => {
@@ -1840,7 +1858,7 @@ function renderTrackItems(list, container, onPick, showCredits = false) {
       ? `<img class="item-thumb" src="./local-cover/${track.id}" alt="">`
       : `<div class="item-thumb"></div>`;
     const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
-    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${track.artist}</div></div>${durHtml}`;
+    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${track.title}</div><div class="item-sub">${formatTrackArtist(track)}</div></div>${durHtml}`;
     attachLongPressMenu(
       li,
       { title: track.title, items: [track], track, kind: 'track', showCredits },
@@ -1953,6 +1971,7 @@ function renderAlbumGrid(albumTracksPool, container, fromArtist = null) {
 function renderLibrary() {
   libContent.innerHTML = '';
   libHeader.style.display = 'flex';
+  libTitle.style.display = 'block';
 
   if (libState.screen === 'root') {
     libTitle.textContent = 'Biblioteka';
@@ -2003,7 +2022,7 @@ function renderLibrary() {
       renderLibrary();
       return;
     }
-    libHeader.style.display = 'none';
+    libTitle.style.display = 'none';
     const hero = document.createElement('div');
     hero.className = 'album-hero';
     const coverHtml = track.hasCover
@@ -2012,10 +2031,19 @@ function renderLibrary() {
     hero.innerHTML = `
       ${coverHtml}
       <h2 class="album-hero-title">${track.title}</h2>
-      <p class="album-hero-artist">${track.artist}</p>
+      <p class="album-hero-artist clickable" id="single-hero-artist">${track.artist}</p>
       <button class="album-play-btn" id="btn-play-single">▶ Odtwórz</button>
     `;
     libContent.appendChild(hero);
+
+    const singleArtistEl = document.getElementById('single-hero-artist');
+    if (singleArtistEl) {
+      bindTouchHighlight(singleArtistEl);
+      singleArtistEl.onclick = () => {
+        libState = { screen: 'artists', filter: track.albumArtist, fromArtist: null };
+        renderLibrary();
+      };
+    }
 
     const playSingleBtn = document.getElementById('btn-play-single');
     attachLongPressMenu(
@@ -2030,10 +2058,12 @@ function renderLibrary() {
     const li = document.createElement('li');
     if (current && current.id === track.id) li.className = 'active';
     const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
+    const singleSub = (alwaysShowProducers && track.composer) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
     li.innerHTML = `
       <span class="track-num">1</span>
       <div class="item-info">
         <div class="item-title">${track.title}</div>
+        ${singleSub}
       </div>
       ${durHtml}
     `;
@@ -2067,7 +2097,7 @@ function renderLibrary() {
         libContent.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak albumów.</p>';
       }
     } else {
-      libHeader.style.display = 'none';
+      libTitle.style.display = 'none';
       const albumTracks = tracks
         .filter(t => t.album === libState.filter)
         .sort((a, b) => a.track - b.track);
@@ -2084,10 +2114,19 @@ function renderLibrary() {
       hero.innerHTML = `
         ${coverHtml}
         <h2 class="album-hero-title">${sample.album}</h2>
-        <p class="album-hero-artist">${sample.albumArtist}</p>
+        <p class="album-hero-artist clickable" id="album-hero-artist">${sample.albumArtist}</p>
         <button class="album-play-btn" id="btn-play-album">▶ Odtwórz</button>
       `;
       libContent.appendChild(hero);
+
+      const albumArtistEl = document.getElementById('album-hero-artist');
+      if (albumArtistEl) {
+        bindTouchHighlight(albumArtistEl);
+        albumArtistEl.onclick = () => {
+          libState = { screen: 'artists', filter: sample.albumArtist, fromArtist: null };
+          renderLibrary();
+        };
+      }
 
       const heroCoverEl = document.getElementById('album-hero-cover');
       attachLongPressCallback(
@@ -2112,7 +2151,7 @@ function renderLibrary() {
         const li = document.createElement('li');
         if (current && current.id === track.id) li.className = 'active';
         const num = track.track < 999 ? track.track : idx + 1;
-        const sub = track.artist !== sample.albumArtist ? `<div class="item-sub">${track.artist}</div>` : '';
+        const sub = (track.artist !== sample.albumArtist || (alwaysShowProducers && track.composer)) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
         const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
         li.innerHTML = `
           <span class="track-num">${num}</span>
@@ -2185,7 +2224,7 @@ function renderLibrary() {
       });
       libContent.appendChild(ul);
     } else {
-      libHeader.style.display = 'none';
+      libTitle.style.display = 'none';
       const artistName = libState.filter;
       const artistTracks = tracks.filter(t => t.albumArtist === artistName);
       const artistAlbumTracks = artistTracks.filter(t => !isTrackSingle(t));
@@ -2224,6 +2263,10 @@ function renderLibrary() {
         },
         null
       );
+
+      const artistDivider = document.createElement('div');
+      artistDivider.className = 'artist-divider';
+      libContent.appendChild(artistDivider);
 
       if (artistAlbumTracks.length > 0) {
         const lbl = document.createElement('div');
@@ -2515,6 +2558,38 @@ document.getElementById('btn-clear').onclick = () => {
     loadTrackList();
   };
 };
+
+// Przełącznik: Zawsze wyświetlaj producentów
+const toggleProducersEl = document.getElementById('toggle-producers');
+if (toggleProducersEl) {
+  toggleProducersEl.checked = alwaysShowProducers;
+  toggleProducersEl.onchange = () => {
+    alwaysShowProducers = toggleProducersEl.checked;
+    localStorage.setItem(STORAGE_PRODUCERS_KEY, alwaysShowProducers ? '1' : '0');
+    const cur = getCurrentTrack();
+    if (cur) artistEl.textContent = formatTrackArtist(cur);
+    renderLibrary();
+    renderSearch();
+    if (playerMode === 'queue') renderInlineQueue();
+  };
+}
+
+// Przytrzymanie tytułu lub artysty w odtwarzaczu otwiera menu opcji utworu
+const playerMetaRowEl = document.getElementById('player-meta-row');
+if (playerMetaRowEl) {
+  attachLongPressCallback(playerMetaRowEl, openCurrentTrackMoreSheet, null);
+  let mouseTimer = null;
+  playerMetaRowEl.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    mouseTimer = setTimeout(() => {
+      mouseTimer = null;
+      openCurrentTrackMoreSheet();
+    }, 460);
+  });
+  const clearMouse = () => { if (mouseTimer) { clearTimeout(mouseTimer); mouseTimer = null; } };
+  playerMetaRowEl.addEventListener('mouseup', clearMouse);
+  playerMetaRowEl.addEventListener('mouseleave', clearMouse);
+}
 
 // Start
 loadAlbumCoversMap();
