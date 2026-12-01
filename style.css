@@ -1183,9 +1183,7 @@ body.modal-open {
 
 
 /* ================= v32 STYLE UPDATES ================= */
-#sheet-more .sheet-menu li {
-  border-bottom-color: #fa2d48;
-}
+
 
 /* Clean bottom nav: no capsule/background on active item, white labels, #fa2d48 when selected */
 .nav-item,
@@ -1296,4 +1294,125 @@ body.modal-open {
 }
 .inline-panel.anim-switch-in {
   animation: panelSwitchIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+
+/* ================= v33 STYLE UPDATES ================= */
+/* Clean bottom-only separators via ::after (zero corner/top outline artifacts) */
+.sheet-menu li {
+  position: relative;
+  border-bottom: none !important;
+}
+.sheet-menu li::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 0.5px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+.sheet-menu li.sep-red::after {
+  background: #fa2d48;
+  height: 0.8px;
+}
+.sheet-menu li:last-child::after {
+  display: none;
+}
+
+/* Completely remove elliptical pill background on bottom navigation */
+.glass-nav {
+  background: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+/* iOS switch for Zarządzaj */
+.ios-switch {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.ios-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.ios-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: rgba(255,255,255,0.22);
+  transition: background-color 0.24s ease;
+  border-radius: 30px;
+}
+.ios-slider::before {
+  position: absolute;
+  content: "";
+  height: 26px;
+  width: 26px;
+  left: 2px;
+  bottom: 2px;
+  background-color: #fff;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+.ios-switch input:checked + .ios-slider {
+  background-color: #34c759;
+}
+.ios-switch input:checked + .ios-slider::before {
+  transform: translateX(20px);
+}
+
+/* Plain non-bold genre/year text preserving '-' and '/' */
+.album-bottom-meta {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: rgba(255,255,255,0.45);
+}
+
+/* Clickable artist name on album & single pages */
+.album-hero-artist.clickable {
+  cursor: pointer;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+.album-hero-artist.clickable:active,
+.album-hero-artist.clickable.touch-active {
+  background: rgba(250, 45, 72, 0.14);
+  opacity: 0.85;
+}
+
+/* Separator line on artist profile (same as album/single tracklist) */
+.artist-divider {
+  border-top: 0.5px solid rgba(255,255,255,0.14);
+  margin: 0 0 8px 0;
+}
+
+/* Back button aligned cleanly inside .lib-header */
+.lib-header .back-btn {
+  padding: 6px 8px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+/* Long-press feedback on player title/artist row */
+.player-meta-row {
+  border-radius: 10px;
+  transition: opacity 0.14s ease;
+  cursor: pointer;
+}
+.player-meta-row.touch-active {
+  opacity: 0.72;
 }
