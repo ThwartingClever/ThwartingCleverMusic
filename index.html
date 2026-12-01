@@ -99,7 +99,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v34</span>
+          <span class="manage-info-val" id="app-version-label">v35</span>
         </div>
       </div>
     </div>
@@ -182,10 +182,36 @@
 
   <!-- 4. BIBLIOTEKA -->
   <section id="view-library" class="view">
-    <div class="lib-header" id="lib-header">
-      <h1 id="lib-title">Biblioteka</h1>
+    <div id="lib-prev-layer" class="lib-layer lib-prev-layer" aria-hidden="true">
+      <div class="lib-mesh-bg" id="lib-prev-bg">
+        <div class="mesh-blob blob-1"></div>
+        <div class="mesh-blob blob-2"></div>
+        <div class="mesh-blob blob-3"></div>
+        <div class="mesh-blob blob-4"></div>
+      </div>
+      <div class="lib-layer-inner">
+        <div class="lib-header" id="lib-prev-header">
+          <h1 id="lib-prev-title">Biblioteka</h1>
+        </div>
+        <div id="lib-prev-content"></div>
+      </div>
+      <div class="lib-prev-dim" id="lib-prev-dim"></div>
     </div>
-    <div id="lib-content"></div>
+
+    <div id="lib-curr-layer" class="lib-layer lib-curr-layer">
+      <div class="lib-mesh-bg" id="lib-bg">
+        <div class="mesh-blob blob-1"></div>
+        <div class="mesh-blob blob-2"></div>
+        <div class="mesh-blob blob-3"></div>
+        <div class="mesh-blob blob-4"></div>
+      </div>
+      <div class="lib-layer-inner">
+        <div class="lib-header" id="lib-header">
+          <h1 id="lib-title">Biblioteka</h1>
+        </div>
+        <div id="lib-content"></div>
+      </div>
+    </div>
   </section>
 
   <!-- 5. SZUKAJ -->
