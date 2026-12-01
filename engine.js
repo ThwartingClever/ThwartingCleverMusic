@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v27';
+const APP_VERSION = 'v28';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
@@ -649,13 +649,22 @@ function renderManageStats() {
 }
 
 // ================= BAZA DANYCH =================
+const ARTIST_PHOTOS_STORE = 'artistPhotos';
+const artistPhotoUrls = new Map();
+let activeArtistForPhoto = null;
+const preloadAudio = new Audio();
+preloadAudio.preload = 'auto';
+
 function initDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = (e) => {
       const database = e.target.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         database.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+      }
+      if (!database.objectStoreNames.contains(ARTIST_PHOTOS_STORE)) {
+        database.createObjectStore(ARTIST_PHOTOS_STORE, { keyPath: 'artist' });
       }
     };
     req.onsuccess = (e) => {
@@ -814,11 +823,26 @@ function readTags(file) {
   });
 }
 
+function normalizeTrackKey(title, artist) {
+  return `${String(title || '').trim().toLowerCase()}::${String(artist || '').trim().toLowerCase()}`;
+}
+
 async function saveFiles(fileList) {
-  showStatus(`Dodawanie ${fileList.length} plików...`, false);
-  let count = 0;
+  showStatus(`Sprawdzanie ${fileList.length} plików...`, false);
+  const existingKeys = new Set(tracks.map(t => normalizeTrackKey(t.title, t.artist)));
+  let added = 0;
+  let skipped = 0;
+
   for (const file of fileList) {
-    const [meta, duration] = await Promise.all([readTags(file), readAudioDuration(file)]);
+    const meta = await readTags(file);
+    const key = normalizeTrackKey(meta.title, meta.artist);
+    if (existingKeys.has(key)) {
+      skipped++;
+      continue;
+    }
+    existingKeys.add(key);
+
+    const duration = await readAudioDuration(file);
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).add({
@@ -842,11 +866,18 @@ async function saveFiles(fileList) {
       tx.oncomplete = resolve;
       tx.onerror = reject;
     });
-    count++;
-    showStatus(`Zapisano ${count} / ${fileList.length}...`, false);
+    added++;
+    showStatus(`Zapisano ${added} / ${fileList.length}...`, false);
   }
-  showStatus(`Dodano ${fileList.length} utworów.`, true);
-  await loadTrackList();
+
+  if (added > 0 && skipped > 0) {
+    showStatus(`Dodano ${added} utworów (pominięto ${skipped} duplikatów).`, true);
+  } else if (added > 0) {
+    showStatus(`Dodano ${added} utworów.`, true);
+  } else if (skipped > 0) {
+    showStatus(`Pominięto ${skipped} duplikatów (brak nowych utworów).`, true);
+  }
+  if (added > 0) await loadTrackList();
 }
 
 async function refreshMetadataForTracks(ids, showProgress = false) {
@@ -1004,7 +1035,29 @@ async function deleteTracksByIds(ids, toastMsg = 'Usunięto z biblioteki') {
   showToast(toastMsg);
 }
 
-function loadTrackList() {
+function loadArtistPhotosCache() {
+  return new Promise((resolve) => {
+    if (!db || !db.objectStoreNames.contains(ARTIST_PHOTOS_STORE)) return resolve();
+    const tx = db.transaction(ARTIST_PHOTOS_STORE, 'readonly');
+    const req = tx.objectStore(ARTIST_PHOTOS_STORE).openCursor();
+    req.onsuccess = (e) => {
+      const cursor = e.target.result;
+      if (cursor) {
+        const { artist, blob } = cursor.value;
+        if (artist && blob && !artistPhotoUrls.has(artist)) {
+          artistPhotoUrls.set(artist, URL.createObjectURL(blob));
+        }
+        cursor.continue();
+      } else {
+        resolve();
+      }
+    };
+    req.onerror = () => resolve();
+  });
+}
+
+async function loadTrackList() {
+  await loadArtistPhotosCache();
   return new Promise((resolve) => {
     tracks = [];
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -1363,10 +1416,23 @@ function playCurrent(openPlayer = false) {
   btnPlay.innerHTML = SVG_PAUSE;
   savePlaybackState();
   updateMediaSession(track);
+  preloadNextTrack();
   renderLibrary();
   if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
   if (openPlayer) switchTab('player');
+}
+
+function preloadNextTrack() {
+  if (queueIndex + 1 < queue.length) {
+    const nextTrack = queue[queueIndex + 1];
+    if (nextTrack) {
+      preloadAudio.src = `./local-track/${nextTrack.id}`;
+      preloadAudio.load();
+    }
+  } else {
+    preloadAudio.src = '';
+  }
 }
 
 function playNext() {
@@ -1421,6 +1487,99 @@ function formatTotalDuration(totalSec) {
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return m > 0 ? `${h} godz. ${m} min` : `${h} godz.`;
+}
+
+
+function saveArtistPhotoBlob(artistName, blob) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ARTIST_PHOTOS_STORE, 'readwrite');
+    tx.objectStore(ARTIST_PHOTOS_STORE).put({ artist: artistName, blob });
+    tx.oncomplete = () => {
+      const oldUrl = artistPhotoUrls.get(artistName);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      artistPhotoUrls.set(artistName, URL.createObjectURL(blob));
+      resolve();
+    };
+    tx.onerror = reject;
+  });
+}
+
+function deleteArtistPhoto(artistName) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ARTIST_PHOTOS_STORE, 'readwrite');
+    tx.objectStore(ARTIST_PHOTOS_STORE).delete(artistName);
+    tx.oncomplete = () => {
+      const oldUrl = artistPhotoUrls.get(artistName);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      artistPhotoUrls.delete(artistName);
+      resolve();
+    };
+    tx.onerror = reject;
+  });
+}
+
+function resizeImageBlobTo512(blob) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const tempUrl = URL.createObjectURL(blob);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 512, 512);
+      URL.revokeObjectURL(tempUrl);
+      canvas.toBlob((resized) => resolve(resized || blob), 'image/jpeg', 0.88);
+    };
+    img.onerror = () => { URL.revokeObjectURL(tempUrl); resolve(blob); };
+    img.src = tempUrl;
+  });
+}
+
+function fetchDeezerArtistJsonp(artistName) {
+  return new Promise((resolve) => {
+    const cbName = 'dzCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const cleanup = () => {
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+    const timer = setTimeout(() => { cleanup(); resolve(null); }, 7000);
+    window[cbName] = (data) => {
+      clearTimeout(timer);
+      cleanup();
+      const first = data && data.data && data.data[0];
+      const picUrl = first && (first.picture_xl || first.picture_big || first.picture_medium);
+      resolve(picUrl || null);
+    };
+    script.onerror = () => { clearTimeout(timer); cleanup(); resolve(null); };
+    script.src = `https://api.deezer.com/search/artist?q=${encodeURIComponent(artistName)}&output=jsonp&callback=${cbName}`;
+    document.body.appendChild(script);
+  });
+}
+
+async function fetchAndSaveArtistPhoto(artistName) {
+  const picUrl = await fetchDeezerArtistJsonp(artistName);
+  if (!picUrl) return false;
+  try {
+    const resp = await fetch(picUrl);
+    if (!resp.ok) return false;
+    const rawBlob = await resp.blob();
+    const resized = await resizeImageBlobTo512(rawBlob);
+    await saveArtistPhotoBlob(artistName, resized);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function getArtistAvatarSrc(artistName, artistTracks) {
+  if (artistPhotoUrls.has(artistName)) return artistPhotoUrls.get(artistName);
+  const avatarTrack = getArtistAvatarTrack(artistTracks);
+  return avatarTrack ? `./local-cover/${avatarTrack.id}` : null;
 }
 
 function getArtistAvatarTrack(artistTracks) {
@@ -1692,17 +1851,13 @@ function renderLibrary() {
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5a3 3 0 0 0-6 0v6c0 1.66 1.34 3 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
           Wykonawcy <span class="chevron">›</span>
         </li>
-        <li data-go="playlists">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
-          Playlisty <span class="chevron">›</span>
-        </li>
         <li data-go="albums">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
           Albumy <span class="chevron">›</span>
         </li>
         <li data-go="songs">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
-          Utwory <span class="chevron">›</span>
+          Single <span class="chevron">›</span>
         </li>
       </ul>
     `;
@@ -1722,7 +1877,7 @@ function renderLibrary() {
     libTitle.textContent = 'Playlisty';
     libContent.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Playlisty dodamy w kolejnej wersji.</p>';
   } else if (libState.screen === 'songs') {
-    libTitle.textContent = 'Utwory';
+    libTitle.textContent = 'Single';
     const singles = tracks.filter(t => isTrackSingle(t));
     if (singles.length === 0) {
       libContent.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak singli. Możesz oznaczyć utwór jako singiel w menu •••.</p>';
@@ -1822,10 +1977,10 @@ function renderLibrary() {
       artists.forEach(artistName => {
         const artistTracks = tracks.filter(t => t.albumArtist === artistName);
         const artistAlbumNames = new Set(artistTracks.filter(t => !isTrackSingle(t)).map(t => t.album));
-        const avatarTrack = getArtistAvatarTrack(artistTracks);
+        const avatarSrc = getArtistAvatarSrc(artistName, artistTracks);
         const initial = (artistName.trim()[0] || '?').toUpperCase();
-        const avatarHtml = avatarTrack
-          ? `<img class="artist-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
+        const avatarHtml = avatarSrc
+          ? `<img class="artist-avatar" src="${avatarSrc}" alt="">`
           : `<div class="artist-avatar-placeholder">${initial}</div>`;
 
         const subParts = [];
@@ -1856,17 +2011,17 @@ function renderLibrary() {
       const artistAlbumTracks = artistTracks.filter(t => !isTrackSingle(t));
       const artistSingles = artistTracks.filter(t => isTrackSingle(t));
       const artistAlbumNames = new Set(artistAlbumTracks.map(t => t.album));
-      const avatarTrack = getArtistAvatarTrack(artistTracks);
+      const avatarSrc = getArtistAvatarSrc(artistName, artistTracks);
       const initial = (artistName.trim()[0] || '?').toUpperCase();
 
       const hero = document.createElement('div');
       hero.className = 'artist-hero';
-      const glowHtml = avatarTrack
-        ? `<div class="artist-hero-glow" style="background-image:url('./local-cover/${avatarTrack.id}')"></div>`
+      const glowHtml = avatarSrc
+        ? `<div class="artist-hero-glow" style="background-image:url('${avatarSrc}')"></div>`
         : '';
-      const avatarHtml = avatarTrack
-        ? `<img class="artist-hero-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
-        : `<div class="artist-hero-avatar-placeholder">${initial}</div>`;
+      const avatarHtml = avatarSrc
+        ? `<img class="artist-hero-avatar" id="artist-hero-avatar" src="${avatarSrc}" alt="">`
+        : `<div class="artist-hero-avatar-placeholder" id="artist-hero-avatar">${initial}</div>`;
       const subParts = [];
       if (artistAlbumNames.size > 0) subParts.push(pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów'));
       subParts.push(pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów'));
@@ -1879,6 +2034,18 @@ function renderLibrary() {
         <button class="album-play-btn" id="btn-play-artist">▶ Odtwórz</button>
       `;
       libContent.appendChild(hero);
+
+      const heroAvatarEl = document.getElementById('artist-hero-avatar');
+      attachLongPressCallback(
+        heroAvatarEl,
+        () => {
+          activeArtistForPhoto = artistName;
+          document.getElementById('artist-photo-sheet-title').textContent = artistName;
+          document.getElementById('opt-artist-reset').style.display = artistPhotoUrls.has(artistName) ? 'flex' : 'none';
+          openSheet('sheet-artist-photo');
+        },
+        null
+      );
 
       const playArtistBtn = document.getElementById('btn-play-artist');
       attachLongPressMenu(
@@ -1954,10 +2121,10 @@ function renderSearch() {
     ul.className = 'item-list';
     matchingArtists.forEach(artistName => {
       const artistTracks = tracks.filter(t => t.albumArtist === artistName);
-      const avatarTrack = getArtistAvatarTrack(artistTracks);
+      const avatarSrc = getArtistAvatarSrc(artistName, artistTracks);
       const initial = (artistName.trim()[0] || '?').toUpperCase();
-      const avatarHtml = avatarTrack
-        ? `<img class="artist-avatar" src="./local-cover/${avatarTrack.id}" alt="">`
+      const avatarHtml = avatarSrc
+        ? `<img class="artist-avatar" src="${avatarSrc}" alt="">`
         : `<div class="artist-avatar-placeholder">${initial}</div>`;
       const li = document.createElement('li');
       li.innerHTML = `${avatarHtml}<div class="item-info"><div class="item-title">${artistName}</div><div class="item-sub">Wykonawca</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
@@ -2026,7 +2193,7 @@ audio.addEventListener('timeupdate', () => {
       lastSavedTime = audio.currentTime;
       savePlaybackState();
     }
-    if (!isSwitching && queueIndex + 1 < queue.length && audio.duration - audio.currentTime <= 0.4) {
+    if (!isSwitching && queueIndex + 1 < queue.length && audio.duration - audio.currentTime <= 0.48) {
       isSwitching = true;
       playNext();
       setTimeout(() => { isSwitching = false; }, 1500);
@@ -2050,6 +2217,69 @@ document.getElementById('btn-next').onclick = playNext;
 document.getElementById('btn-prev').onclick = playPrev;
 
 document.getElementById('btn-add').onclick = () => document.getElementById('file-input').click();
+
+document.getElementById('opt-artist-fetch').onclick = async () => {
+  const artistName = activeArtistForPhoto;
+  closeSheet('sheet-artist-photo');
+  if (!artistName) return;
+  showToast('Szukam zdjęcia...');
+  const ok = await fetchAndSaveArtistPhoto(artistName);
+  if (ok) {
+    renderLibrary();
+    renderSearch();
+    showToast('Zaktualizowano zdjęcie artysty');
+  } else {
+    showToast('Nie znaleziono zdjęcia');
+  }
+};
+
+document.getElementById('opt-artist-gallery').onclick = () => {
+  closeSheet('sheet-artist-photo');
+  document.getElementById('artist-photo-input').click();
+};
+
+document.getElementById('artist-photo-input').onchange = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || !activeArtistForPhoto) return;
+  const resized = await resizeImageBlobTo512(file);
+  await saveArtistPhotoBlob(activeArtistForPhoto, resized);
+  renderLibrary();
+  renderSearch();
+  showToast('Zapisano zdjęcie artysty');
+};
+
+document.getElementById('opt-artist-reset').onclick = async () => {
+  const artistName = activeArtistForPhoto;
+  closeSheet('sheet-artist-photo');
+  if (!artistName) return;
+  await deleteArtistPhoto(artistName);
+  renderLibrary();
+  renderSearch();
+  showToast('Przywrócono okładkę albumu');
+};
+
+document.getElementById('btn-fetch-artists').onclick = async () => {
+  const allArtists = [...new Set(tracks.map(t => t.albumArtist).filter(Boolean))];
+  const missing = allArtists.filter(a => !artistPhotoUrls.has(a));
+  if (missing.length === 0) {
+    showStatus('Wszyscy wykonawcy mają już przypisane zdjęcia.', true);
+    return;
+  }
+  showStatus(`Pobieranie zdjęć artystów (0 / ${missing.length})...`, false);
+  let done = 0;
+  let found = 0;
+  for (const artistName of missing) {
+    const ok = await fetchAndSaveArtistPhoto(artistName);
+    if (ok) found++;
+    done++;
+    showStatus(`Pobieranie zdjęć artystów (${done} / ${missing.length})...`, false);
+  }
+  renderLibrary();
+  renderSearch();
+  showStatus(`Pobrano ${found} nowych zdjęć artystów.`, true);
+};
+
 document.getElementById('btn-refresh-meta').onclick = () => {
   if (tracks.length === 0) {
     showStatus('Biblioteka jest pusta.', true);
