@@ -9,11 +9,37 @@ const audioB = document.getElementById('audio-player-b');
 let audio = audioA;
 let standbyAudio = audioB;
 let standbyTrackId = null;
+let standbyUnlocked = false;
 let fadeOutTimer = null;
 const CROSSFADE_DURATION = 1.5;
 
 let audioCtx = null;
 const gainNodes = new Map();
+
+function unlockStandbyDeck() {
+  if (standbyUnlocked) return;
+  standbyUnlocked = true;
+  try {
+    const prevMuted = standbyAudio.muted;
+    standbyAudio.muted = true;
+    const p = standbyAudio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        standbyAudio.pause();
+        standbyAudio.currentTime = 0;
+        standbyAudio.muted = prevMuted;
+      }).catch(() => {
+        standbyAudio.muted = prevMuted;
+        standbyUnlocked = false;
+      });
+    } else {
+      standbyAudio.pause();
+      standbyAudio.muted = prevMuted;
+    }
+  } catch (_) {
+    standbyUnlocked = false;
+  }
+}
 
 function ensureAudioGraph() {
   if (!crossfadeEnabled) return;
@@ -47,11 +73,11 @@ function setDeckGain(deck, value, rampSec = 0) {
     const now = audioCtx.currentTime;
     const safeVal = Math.max(0.0001, clamped);
     gainNode.gain.cancelScheduledValues(now);
-    if (rampSec > 0) {
+    if (rampSec > 0 && audioCtx.state === 'running') {
       gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
       gainNode.gain.linearRampToValueAtTime(safeVal, now + rampSec);
     } else {
-      gainNode.gain.setValueAtTime(safeVal, now);
+      gainNode.gain.setValueAtTime(1, now);
     }
   }
 }
@@ -1479,6 +1505,7 @@ function playCurrent(openPlayer = false) {
 
   stopStandbyDeck();
   standbyTrackId = null;
+  unlockStandbyDeck();
   ensureAudioGraph();
   setDeckGain(audio, 1, 0);
 
@@ -1533,32 +1560,54 @@ function transitionToNext(useCrossfade) {
     fadeOutTimer = null;
   }
 
-  if (useCrossfade) {
-    ensureAudioGraph();
-    setDeckGain(newDeck, 0.001, 0);
+  const canRampWebAudio = Boolean(useCrossfade && audioCtx && audioCtx.state === 'running' && gainNodes.has(newDeck));
+
+  const fallbackToSingleDeck = () => {
+    // Jeśli iOS zablokował drugi deck, przełącz bezpiecznie na już odblokowany oldDeck
+    audio = oldDeck;
+    standbyAudio = newDeck;
+    setDeckGain(oldDeck, 1, 0);
+    oldDeck.src = `./local-track/${nextTrack.id}`;
+    oldDeck.play().catch(() => {});
+    preloadNextTrack();
+  };
+
+  if (canRampWebAudio) {
+    setDeckGain(newDeck, 0.05, 0);
     newDeck.currentTime = 0;
-    newDeck.play().catch(() => {});
+    const playPromise = newDeck.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(fallbackToSingleDeck);
+    }
     setDeckGain(newDeck, 1, CROSSFADE_DURATION);
     setDeckGain(oldDeck, 0.001, CROSSFADE_DURATION);
 
     fadeOutTimer = setTimeout(() => {
       fadeOutTimer = null;
-      oldDeck.pause();
-      oldDeck.currentTime = 0;
-      setDeckGain(oldDeck, 1, 0);
-      preloadNextTrack();
+      if (audio === newDeck) {
+        oldDeck.pause();
+        oldDeck.currentTime = 0;
+        setDeckGain(oldDeck, 1, 0);
+        setDeckGain(newDeck, 1, 0);
+        preloadNextTrack();
+      }
     }, Math.round(CROSSFADE_DURATION * 1000) + 120);
   } else {
     setDeckGain(newDeck, 1, 0);
     newDeck.currentTime = 0;
-    newDeck.play().catch(() => {});
+    const playPromise = newDeck.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(fallbackToSingleDeck);
+    }
 
     fadeOutTimer = setTimeout(() => {
       fadeOutTimer = null;
-      oldDeck.pause();
-      oldDeck.currentTime = 0;
-      setDeckGain(oldDeck, 1, 0);
-      preloadNextTrack();
+      if (audio === newDeck) {
+        oldDeck.pause();
+        oldDeck.currentTime = 0;
+        setDeckGain(oldDeck, 1, 0);
+        preloadNextTrack();
+      }
     }, 90);
   }
 
@@ -2445,7 +2494,9 @@ bindAudioDeckEvents(audioB);
 btnPlay.onclick = () => {
   if (!getCurrentTrack()) return;
   if (audio.paused) {
+    unlockStandbyDeck();
     ensureAudioGraph();
+    setDeckGain(audio, 1, 0);
     audio.play().catch(() => {});
   } else {
     audio.pause();
