@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v31';
+const APP_VERSION = 'v32';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
@@ -76,6 +76,67 @@ function saveAlbumCoversMap() {
   try {
     localStorage.setItem(STORAGE_ALBUM_COVERS_KEY, JSON.stringify(albumCoversMap));
   } catch (_) {}
+}
+
+const ALBUM_COVERS_STORE = 'albumCovers';
+const customAlbumCoverUrls = new Map();
+let activeAlbumForPhoto = null;
+
+function loadCustomAlbumCoversCache() {
+  return new Promise((resolve) => {
+    if (!db || !db.objectStoreNames.contains(ALBUM_COVERS_STORE)) return resolve();
+    const tx = db.transaction(ALBUM_COVERS_STORE, 'readonly');
+    const req = tx.objectStore(ALBUM_COVERS_STORE).openCursor();
+    req.onsuccess = (e) => {
+      const cursor = e.target.result;
+      if (cursor) {
+        const { album, blob } = cursor.value;
+        if (album && blob && !customAlbumCoverUrls.has(album)) {
+          customAlbumCoverUrls.set(album, URL.createObjectURL(blob));
+        }
+        cursor.continue();
+      } else {
+        resolve();
+      }
+    };
+    req.onerror = () => resolve();
+  });
+}
+
+function saveCustomAlbumCoverBlob(albumName, blob) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ALBUM_COVERS_STORE, 'readwrite');
+    tx.objectStore(ALBUM_COVERS_STORE).put({ album: albumName, blob });
+    tx.oncomplete = () => {
+      const oldUrl = customAlbumCoverUrls.get(albumName);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      customAlbumCoverUrls.set(albumName, URL.createObjectURL(blob));
+      resolve();
+    };
+    tx.onerror = reject;
+  });
+}
+
+function deleteCustomAlbumCover(albumName) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ALBUM_COVERS_STORE, 'readwrite');
+    tx.objectStore(ALBUM_COVERS_STORE).delete(albumName);
+    tx.oncomplete = () => {
+      const oldUrl = customAlbumCoverUrls.get(albumName);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      customAlbumCoverUrls.delete(albumName);
+      resolve();
+    };
+    tx.onerror = reject;
+  });
+}
+
+function getAlbumCoverSrc(albumName, albumTracks) {
+  if (customAlbumCoverUrls.has(albumName)) {
+    return customAlbumCoverUrls.get(albumName);
+  }
+  const coverTrack = getAlbumCoverTrack(albumName, albumTracks);
+  return (coverTrack && coverTrack.hasCover) ? `./local-cover/${coverTrack.id}` : null;
 }
 
 function getAlbumCoverTrack(albumName, albumTracks) {
@@ -297,6 +358,8 @@ function setPlayerMode(mode) {
 
   playerTop.classList.remove('anim-mini-in', 'anim-big-in', 'anim-big-out');
   playerMiddle.classList.remove('anim-in');
+  inlineLyricsEl.classList.remove('anim-switch-in');
+  inlineQueueEl.classList.remove('anim-switch-in');
 
   const applyModeState = () => {
     playerMode = nextMode;
@@ -309,19 +372,28 @@ function setPlayerMode(mode) {
     if (playerMode === 'lyrics') renderLyrics(true);
     if (playerMode === 'queue') renderInlineQueue();
 
-    if (isPlayerVisible && (wasCover !== toCover)) {
-      if (toCover) {
-        void playerTop.offsetWidth;
-        playerTop.classList.add('anim-big-in');
-      } else {
-        void playerTop.offsetWidth;
-        playerTop.classList.add('anim-mini-in');
-        playerMiddle.classList.add('anim-in');
+    if (isPlayerVisible) {
+      if (wasCover !== toCover) {
+        if (toCover) {
+          void playerTop.offsetWidth;
+          playerTop.classList.add('anim-big-in');
+        } else {
+          void playerTop.offsetWidth;
+          playerTop.classList.add('anim-mini-in');
+          playerMiddle.classList.add('anim-in');
+        }
+        modeAnimTimer = setTimeout(() => {
+          playerTop.classList.remove('anim-mini-in', 'anim-big-in', 'anim-big-out');
+          playerMiddle.classList.remove('anim-in');
+        }, 420);
+      } else if (!wasCover && !toCover) {
+        const activePanel = playerMode === 'lyrics' ? inlineLyricsEl : inlineQueueEl;
+        void activePanel.offsetWidth;
+        activePanel.classList.add('anim-switch-in');
+        modeAnimTimer = setTimeout(() => {
+          activePanel.classList.remove('anim-switch-in');
+        }, 300);
       }
-      modeAnimTimer = setTimeout(() => {
-        playerTop.classList.remove('anim-mini-in', 'anim-big-in', 'anim-big-out');
-        playerMiddle.classList.remove('anim-in');
-      }, 420);
     }
   };
 
@@ -655,7 +727,7 @@ let activeArtistForPhoto = null;
 
 function initDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = (e) => {
       const database = e.target.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
@@ -663,6 +735,9 @@ function initDB() {
       }
       if (!database.objectStoreNames.contains(ARTIST_PHOTOS_STORE)) {
         database.createObjectStore(ARTIST_PHOTOS_STORE, { keyPath: 'artist' });
+      }
+      if (!database.objectStoreNames.contains(ALBUM_COVERS_STORE)) {
+        database.createObjectStore(ALBUM_COVERS_STORE, { keyPath: 'album' });
       }
     };
     req.onsuccess = (e) => {
@@ -1057,6 +1132,7 @@ function loadArtistPhotosCache() {
 
 async function loadTrackList() {
   await loadArtistPhotosCache();
+  await loadCustomAlbumCoversCache();
   return new Promise((resolve) => {
     tracks = [];
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -1257,7 +1333,7 @@ function openCreditsModalForTrack(track) {
       <div class="credits-value">${track.artist}</div>
     </div>
     <div class="credits-box">
-      <div class="credits-label">Autorzy / Kompozytor (COMPOSER)</div>
+      <div class="credits-label">PRODUKCJA</div>
       <div class="credits-value">${track.composer || 'Brak danych w metadanych pliku'}</div>
     </div>
   `;
@@ -1265,43 +1341,85 @@ function openCreditsModalForTrack(track) {
 }
 
 function openAlbumCoverPicker(albumName, albumTracks) {
+  activeAlbumForPhoto = albumName;
   const picker = document.getElementById('album-cover-picker');
   picker.innerHTML = '';
 
-  const withCovers = albumTracks.filter(t => t.hasCover);
-  if (withCovers.length === 0) {
-    picker.innerHTML = '<p style="color:rgba(255,255,255,0.5);font-size:15px;">Żaden utwór z tego albumu nie ma osadzonej okładki.</p>';
-    openSheet('sheet-album-cover');
-    return;
-  }
+  const actionsWrap = document.createElement('div');
+  actionsWrap.className = 'cover-picker-actions';
 
-  const currentCoverTrack = getAlbumCoverTrack(albumName, albumTracks);
-  const ul = document.createElement('ul');
-  ul.className = 'item-list';
-  withCovers.forEach((track, idx) => {
-    const li = document.createElement('li');
-    bindTouchHighlight(li);
-    const num = track.track < 999 ? `${track.track}. ` : `${idx + 1}. `;
-    const isSelected = currentCoverTrack && currentCoverTrack.id === track.id;
-    li.innerHTML = `
-      <img class="item-thumb" src="./local-cover/${track.id}" alt="">
-      <div class="item-info">
-        <div class="item-title">${num}${track.title}</div>
-        <div class="item-sub">${track.artist}</div>
-      </div>
-      ${isSelected ? '<span class="cover-pick-check">✓</span>' : ''}
-    `;
-    li.onclick = () => {
-      albumCoversMap[albumName] = track.id;
-      saveAlbumCoversMap();
+  const galleryBtn = document.createElement('button');
+  galleryBtn.className = 'manage-action-btn primary';
+  galleryBtn.style.background = 'rgba(255,255,255,0.06)';
+  galleryBtn.style.borderRadius = '12px';
+  galleryBtn.style.borderBottom = 'none';
+  galleryBtn.innerHTML = '<span>🖼 Wybierz z galerii</span><span>›</span>';
+  bindTouchHighlight(galleryBtn);
+  galleryBtn.onclick = () => {
+    closeSheet('sheet-album-cover');
+    document.getElementById('album-photo-input').click();
+  };
+  actionsWrap.appendChild(galleryBtn);
+
+  if (customAlbumCoverUrls.has(albumName)) {
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'manage-action-btn';
+    resetBtn.style.background = 'rgba(255,255,255,0.06)';
+    resetBtn.style.borderRadius = '12px';
+    resetBtn.style.borderBottom = 'none';
+    resetBtn.innerHTML = '<span>↺ Przywróć okładkę z pliku</span><span>›</span>';
+    bindTouchHighlight(resetBtn);
+    resetBtn.onclick = async () => {
       closeSheet('sheet-album-cover');
+      await deleteCustomAlbumCover(albumName);
       renderLibrary();
       renderSearch();
-      showToast('Zmieniono okładkę albumu');
+      showToast('Przywrócono okładkę z pliku');
     };
-    ul.appendChild(li);
-  });
-  picker.appendChild(ul);
+    actionsWrap.appendChild(resetBtn);
+  }
+
+  picker.appendChild(actionsWrap);
+
+  const withCovers = albumTracks.filter(t => t.hasCover);
+  const currentCoverTrack = getAlbumCoverTrack(albumName, albumTracks);
+  const hasCustom = customAlbumCoverUrls.has(albumName);
+
+  if (withCovers.length > 0) {
+    const grid = document.createElement('div');
+    grid.className = 'cover-picker-grid';
+    withCovers.forEach((track) => {
+      const tile = document.createElement('div');
+      const isSelected = !hasCustom && currentCoverTrack && currentCoverTrack.id === track.id;
+      tile.className = 'cover-picker-tile' + (isSelected ? ' selected' : '');
+      bindTouchHighlight(tile);
+      tile.innerHTML = `
+        <img src="./local-cover/${track.id}" alt="">
+        ${isSelected ? '<span class="cover-picker-badge">✓</span>' : ''}
+      `;
+      tile.onclick = async () => {
+        if (customAlbumCoverUrls.has(albumName)) {
+          await deleteCustomAlbumCover(albumName);
+        }
+        albumCoversMap[albumName] = track.id;
+        saveAlbumCoversMap();
+        closeSheet('sheet-album-cover');
+        renderLibrary();
+        renderSearch();
+        showToast('Zmieniono okładkę albumu');
+      };
+      grid.appendChild(tile);
+    });
+    picker.appendChild(grid);
+  } else if (!hasCustom) {
+    const emptyMsg = document.createElement('p');
+    emptyMsg.style.color = 'rgba(255,255,255,0.5)';
+    emptyMsg.style.fontSize = '14px';
+    emptyMsg.style.margin = '4px 0 0 0';
+    emptyMsg.textContent = 'Brak osadzonych okładek w plikach albumu — możesz dodać grafikę z galerii.';
+    picker.appendChild(emptyMsg);
+  }
+
   openSheet('sheet-album-cover');
 }
 
@@ -1615,10 +1733,6 @@ document.getElementById('btn-more').onclick = () => {
   const track = getCurrentTrack();
   if (!track) return;
   document.getElementById('more-sheet-title').textContent = track.title;
-  const singleNow = isTrackSingle(track);
-  document.getElementById('opt-toggle-single').textContent = singleNow
-    ? '💿 Przenieś do albumów'
-    : '🎵 Oznacz jako singiel';
   openSheet('sheet-more');
 };
 
@@ -1636,27 +1750,6 @@ document.getElementById('opt-go-artist').onclick = () => {
   closeSheet('sheet-more');
   libState = { screen: 'artists', filter: track.albumArtist, fromArtist: null };
   switchTab('library');
-};
-
-document.getElementById('opt-credits').onclick = () => {
-  const track = getCurrentTrack();
-  if (!track) return;
-  closeSheet('sheet-more');
-  openCreditsModalForTrack(track);
-};
-
-document.getElementById('opt-toggle-single').onclick = async () => {
-  const track = getCurrentTrack();
-  if (!track) return;
-  const newVal = !isTrackSingle(track);
-  track.isSingleOverride = newVal;
-  const inTracks = tracks.find(t => t.id === track.id);
-  if (inTracks) inTracks.isSingleOverride = newVal;
-  await updateTrackSingleOverride(track.id, newVal);
-  closeSheet('sheet-more');
-  renderManageStats();
-  renderLibrary();
-  renderSearch();
 };
 
 document.getElementById('opt-more-delete').onclick = () => {
@@ -1781,11 +1874,11 @@ function renderAlbumList(albumTracksPool, container, fromArtist = null, onAlbumC
   ul.className = 'item-list';
   albumGroups.forEach((groupTracks, albumName) => {
     const sorted = [...groupTracks].sort((a, b) => a.track - b.track);
-    const coverTrack = getAlbumCoverTrack(albumName, sorted);
+    const coverSrc = getAlbumCoverSrc(albumName, sorted);
     const sample = sorted[0];
     const li = document.createElement('li');
-    const thumb = (coverTrack && coverTrack.hasCover)
-      ? `<img class="item-thumb" src="./local-cover/${coverTrack.id}" alt="">`
+    const thumb = coverSrc
+      ? `<img class="item-thumb" src="${coverSrc}" alt="">`
       : `<div class="item-thumb"></div>`;
     li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${albumName}</div><div class="item-sub">${sample.albumArtist}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
     attachLongPressMenu(
@@ -1829,12 +1922,12 @@ function renderAlbumGrid(albumTracksPool, container, fromArtist = null) {
 
   entries.forEach(([albumName, groupTracks]) => {
     const sorted = [...groupTracks].sort((a, b) => a.track - b.track);
-    const coverTrack = getAlbumCoverTrack(albumName, sorted);
+    const coverSrc = getAlbumCoverSrc(albumName, sorted);
     const albumYear = (sorted.find(t => t.year) || {}).year || '';
     const card = document.createElement('div');
     card.className = 'album-grid-card';
-    const coverHtml = (coverTrack && coverTrack.hasCover)
-      ? `<img class="album-grid-cover" src="./local-cover/${coverTrack.id}" alt="">`
+    const coverHtml = coverSrc
+      ? `<img class="album-grid-cover" src="${coverSrc}" alt="">`
       : `<div class="album-grid-cover"></div>`;
     const subText = albumYear || pluralPL(sorted.length, 'utwór', 'utwory', 'utworów');
     card.innerHTML = `
@@ -1916,15 +2009,10 @@ function renderLibrary() {
     const coverHtml = track.hasCover
       ? `<img class="album-hero-cover" src="./local-cover/${track.id}" alt="">`
       : `<div class="album-hero-cover"></div>`;
-    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
-    const metaLine = [rawGenre, track.year].filter(Boolean).join(' · ');
-    const genreHtml = metaLine ? `<p class="album-hero-genre">${metaLine}</p>` : '';
-
     hero.innerHTML = `
       ${coverHtml}
       <h2 class="album-hero-title">${track.title}</h2>
       <p class="album-hero-artist">${track.artist}</p>
-      ${genreHtml}
       <button class="album-play-btn" id="btn-play-single">▶ Odtwórz</button>
     `;
     libContent.appendChild(hero);
@@ -1962,6 +2050,15 @@ function renderLibrary() {
     footer.className = 'album-footer-summary';
     footer.textContent = durSummary ? `1 utwór, ${durSummary}` : '1 utwór';
     libContent.appendChild(footer);
+
+    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
+    const metaLine = [rawGenre, track.year].filter(Boolean).join(' · ');
+    if (metaLine) {
+      const metaEndEl = document.createElement('div');
+      metaEndEl.className = 'album-bottom-meta';
+      metaEndEl.textContent = metaLine;
+      libContent.appendChild(metaEndEl);
+    }
   } else if (libState.screen === 'albums') {
     if (!libState.filter) {
       libTitle.textContent = 'Albumy';
@@ -1977,22 +2074,17 @@ function renderLibrary() {
       const sample = albumTracks[0];
       if (!sample) return;
 
-      const coverTrack = getAlbumCoverTrack(sample.album, albumTracks);
+      const coverSrc = getAlbumCoverSrc(sample.album, albumTracks);
       const hero = document.createElement('div');
       hero.className = 'album-hero';
-      const coverHtml = (coverTrack && coverTrack.hasCover)
-        ? `<img class="album-hero-cover" id="album-hero-cover" src="./local-cover/${coverTrack.id}" alt="">`
+      const coverHtml = coverSrc
+        ? `<img class="album-hero-cover" id="album-hero-cover" src="${coverSrc}" alt="">`
         : `<div class="album-hero-cover" id="album-hero-cover"></div>`;
-      const rawGenre = (albumTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
-      const albumYear = (albumTracks.find(t => t.year) || {}).year || '';
-      const metaLine = [rawGenre, albumYear].filter(Boolean).join(' · ');
-      const genreHtml = metaLine ? `<p class="album-hero-genre">${metaLine}</p>` : '';
 
       hero.innerHTML = `
         ${coverHtml}
         <h2 class="album-hero-title">${sample.album}</h2>
         <p class="album-hero-artist">${sample.albumArtist}</p>
-        ${genreHtml}
         <button class="album-play-btn" id="btn-play-album">▶ Odtwórz</button>
       `;
       libContent.appendChild(hero);
@@ -2045,6 +2137,16 @@ function renderLibrary() {
       footer.className = 'album-footer-summary';
       footer.textContent = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
       libContent.appendChild(footer);
+
+      const rawGenre = (albumTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
+      const albumYear = (albumTracks.find(t => t.year) || {}).year || '';
+      const metaLine = [rawGenre, albumYear].filter(Boolean).join(' · ');
+      if (metaLine) {
+        const metaEndEl = document.createElement('div');
+        metaEndEl.className = 'album-bottom-meta';
+        metaEndEl.textContent = metaLine;
+        libContent.appendChild(metaEndEl);
+      }
     }
   } else if (libState.screen === 'artists') {
     if (!libState.filter) {
@@ -2108,8 +2210,6 @@ function renderLibrary() {
         ${glowHtml}
         ${avatarHtml}
         <h2 class="artist-hero-name">${artistName}</h2>
-        <p class="artist-hero-sub">${subParts.join(' · ')}</p>
-        <button class="album-play-btn" id="btn-play-artist">▶ Odtwórz</button>
       `;
       libContent.appendChild(hero);
 
@@ -2123,13 +2223,6 @@ function renderLibrary() {
           openSheet('sheet-artist-photo');
         },
         null
-      );
-
-      const playArtistBtn = document.getElementById('btn-play-artist');
-      attachLongPressMenu(
-        playArtistBtn,
-        { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
-        () => startQueue(artistTracks, 0, true)
       );
 
       if (artistAlbumTracks.length > 0) {
@@ -2147,6 +2240,18 @@ function renderLibrary() {
         libContent.appendChild(lbl);
         renderTrackItems(artistSingles, libContent, null, false);
       }
+
+      const albumsLabel = pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów');
+      const singlesLabel = pluralPL(artistSingles.length, 'singiel', 'single', 'singli');
+      const tracksLabel = pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów');
+
+      const artistFooter = document.createElement('div');
+      artistFooter.className = 'artist-footer-summary';
+      artistFooter.innerHTML = `
+        <div>${albumsLabel}, ${singlesLabel}</div>
+        <div class="artist-footer-tracks">${tracksLabel}</div>
+      `;
+      libContent.appendChild(artistFooter);
     }
   }
 }
@@ -2343,6 +2448,17 @@ document.getElementById('artist-photo-input').onchange = async (e) => {
   renderLibrary();
   renderSearch();
   showToast('Zapisano zdjęcie artysty');
+};
+
+document.getElementById('album-photo-input').onchange = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || !activeAlbumForPhoto) return;
+  const resized = await resizeImageBlobTo512(file);
+  await saveCustomAlbumCoverBlob(activeAlbumForPhoto, resized);
+  renderLibrary();
+  renderSearch();
+  showToast('Zapisano okładkę albumu');
 };
 
 document.getElementById('opt-artist-reset').onclick = async () => {
