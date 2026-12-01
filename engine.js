@@ -1,95 +1,18 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v30';
+const APP_VERSION = 'v31';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
-const audioA = document.getElementById('audio-player');
-const audioB = document.getElementById('audio-player-b');
-let audio = audioA;
-let standbyAudio = audioB;
-let standbyTrackId = null;
-let standbyUnlocked = false;
-let fadeOutTimer = null;
-const CROSSFADE_DURATION = 1.5;
+const audio = document.getElementById('audio-player');
+let unmuteTimer = null;
 
-let audioCtx = null;
-const gainNodes = new Map();
-
-function unlockStandbyDeck() {
-  if (standbyUnlocked) return;
-  standbyUnlocked = true;
-  try {
-    const prevMuted = standbyAudio.muted;
-    standbyAudio.muted = true;
-    const p = standbyAudio.play();
-    if (p && typeof p.then === 'function') {
-      p.then(() => {
-        standbyAudio.pause();
-        standbyAudio.currentTime = 0;
-        standbyAudio.muted = prevMuted;
-      }).catch(() => {
-        standbyAudio.muted = prevMuted;
-        standbyUnlocked = false;
-      });
-    } else {
-      standbyAudio.pause();
-      standbyAudio.muted = prevMuted;
-    }
-  } catch (_) {
-    standbyUnlocked = false;
+function safeUnmuteAudio() {
+  if (unmuteTimer) {
+    clearTimeout(unmuteTimer);
+    unmuteTimer = null;
   }
-}
-
-function ensureAudioGraph() {
-  if (!crossfadeEnabled) return;
-  try {
-    if (!audioCtx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx = new Ctx();
-      [audioA, audioB].forEach((deck) => {
-        const src = audioCtx.createMediaElementSource(deck);
-        const gain = audioCtx.createGain();
-        gain.gain.value = 1;
-        src.connect(gain);
-        gain.connect(audioCtx.destination);
-        gainNodes.set(deck, gain);
-      });
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
-    }
-  } catch (_) {}
-}
-
-function setDeckGain(deck, value, rampSec = 0) {
-  const clamped = Math.max(0, Math.min(1, value));
-  try {
-    deck.volume = clamped;
-  } catch (_) {}
-  const gainNode = gainNodes.get(deck);
-  if (gainNode && audioCtx) {
-    const now = audioCtx.currentTime;
-    const safeVal = Math.max(0.0001, clamped);
-    gainNode.gain.cancelScheduledValues(now);
-    if (rampSec > 0 && audioCtx.state === 'running') {
-      gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
-      gainNode.gain.linearRampToValueAtTime(safeVal, now + rampSec);
-    } else {
-      gainNode.gain.setValueAtTime(1, now);
-    }
-  }
-}
-
-function stopStandbyDeck() {
-  if (fadeOutTimer) {
-    clearTimeout(fadeOutTimer);
-    fadeOutTimer = null;
-  }
-  standbyAudio.pause();
-  standbyAudio.currentTime = 0;
-  setDeckGain(standbyAudio, 1, 0);
+  audio.muted = false;
 }
 const viewPlayer = document.getElementById('view-player');
 const playerBottom = document.getElementById('player-bottom');
@@ -130,8 +53,6 @@ let libState = { screen: 'root', filter: null, fromArtist: null };
 let playerMode = 'cover';
 const STORAGE_STATE_KEY = 'playerState_v1';
 const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
-const STORAGE_CROSSFADE_KEY = 'crossfadeEnabled_v1';
-let crossfadeEnabled = localStorage.getItem(STORAGE_CROSSFADE_KEY) === '1';
 let albumCoversMap = {};
 let longPressPayload = null;
 let toastTimer = null;
@@ -1016,9 +937,7 @@ function updateTrackSingleOverride(id, value) {
 }
 
 function resetPlayerToEmpty() {
-  stopStandbyDeck();
-  standbyAudio.src = '';
-  standbyTrackId = null;
+  safeUnmuteAudio();
   audio.pause();
   audio.src = '';
   queue = [];
@@ -1503,115 +1422,32 @@ function playCurrent(openPlayer = false) {
   const track = getCurrentTrack();
   if (!track) return;
 
-  stopStandbyDeck();
-  standbyTrackId = null;
-  unlockStandbyDeck();
-  ensureAudioGraph();
-  setDeckGain(audio, 1, 0);
-
+  // Wyciszenie i pauza przed podmianą źródła eliminują trzask przy zmianie utworu
+  audio.muted = true;
+  audio.pause();
   audio.src = `./local-track/${track.id}`;
-  audio.play().catch(() => {});
+  audio.load();
+
+  if (unmuteTimer) clearTimeout(unmuteTimer);
+  unmuteTimer = setTimeout(safeUnmuteAudio, 350);
+
+  const p = audio.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch(() => safeUnmuteAudio());
+  }
 
   updateUIForCurrentTrack(track, openPlayer);
   preloadNextTrack();
 }
 
 function preloadNextTrack() {
-  if (fadeOutTimer) return;
+  // Rozgrzanie pamięci podręcznej Service Workera (trackMemoryCache) dla kolejnego utworu bez drugiego <audio>
   if (queueIndex + 1 < queue.length) {
     const nextTrack = queue[queueIndex + 1];
-    if (nextTrack && standbyTrackId !== nextTrack.id) {
-      standbyTrackId = nextTrack.id;
-      standbyAudio.src = `./local-track/${nextTrack.id}`;
-      standbyAudio.preload = 'auto';
-      standbyAudio.load();
+    if (nextTrack) {
+      fetch(`./local-track/${nextTrack.id}`, { headers: { Range: 'bytes=0-1' } }).catch(() => {});
     }
-  } else {
-    standbyTrackId = null;
-    standbyAudio.src = '';
   }
-}
-
-function transitionToNext(useCrossfade) {
-  if (queueIndex + 1 >= queue.length) {
-    audio.pause();
-    btnPlay.innerHTML = SVG_PLAY;
-    savePlaybackState();
-    return;
-  }
-
-  const nextTrack = queue[queueIndex + 1];
-  queueIndex++;
-
-  const oldDeck = audio;
-  const newDeck = standbyAudio;
-
-  if (standbyTrackId !== nextTrack.id) {
-    newDeck.src = `./local-track/${nextTrack.id}`;
-    newDeck.load();
-  }
-  standbyTrackId = null;
-
-  audio = newDeck;
-  standbyAudio = oldDeck;
-
-  if (fadeOutTimer) {
-    clearTimeout(fadeOutTimer);
-    fadeOutTimer = null;
-  }
-
-  const canRampWebAudio = Boolean(useCrossfade && audioCtx && audioCtx.state === 'running' && gainNodes.has(newDeck));
-
-  const fallbackToSingleDeck = () => {
-    // Jeśli iOS zablokował drugi deck, przełącz bezpiecznie na już odblokowany oldDeck
-    audio = oldDeck;
-    standbyAudio = newDeck;
-    setDeckGain(oldDeck, 1, 0);
-    oldDeck.src = `./local-track/${nextTrack.id}`;
-    oldDeck.play().catch(() => {});
-    preloadNextTrack();
-  };
-
-  if (canRampWebAudio) {
-    setDeckGain(newDeck, 0.05, 0);
-    newDeck.currentTime = 0;
-    const playPromise = newDeck.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(fallbackToSingleDeck);
-    }
-    setDeckGain(newDeck, 1, CROSSFADE_DURATION);
-    setDeckGain(oldDeck, 0.001, CROSSFADE_DURATION);
-
-    fadeOutTimer = setTimeout(() => {
-      fadeOutTimer = null;
-      if (audio === newDeck) {
-        oldDeck.pause();
-        oldDeck.currentTime = 0;
-        setDeckGain(oldDeck, 1, 0);
-        setDeckGain(newDeck, 1, 0);
-        preloadNextTrack();
-      }
-    }, Math.round(CROSSFADE_DURATION * 1000) + 120);
-  } else {
-    setDeckGain(newDeck, 1, 0);
-    newDeck.currentTime = 0;
-    const playPromise = newDeck.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(fallbackToSingleDeck);
-    }
-
-    fadeOutTimer = setTimeout(() => {
-      fadeOutTimer = null;
-      if (audio === newDeck) {
-        oldDeck.pause();
-        oldDeck.currentTime = 0;
-        setDeckGain(oldDeck, 1, 0);
-        preloadNextTrack();
-      }
-    }, 90);
-  }
-
-  updateUIForCurrentTrack(nextTrack, false);
 }
 
 function playNext() {
@@ -1620,6 +1456,7 @@ function playNext() {
     queueIndex++;
     playCurrent();
   } else {
+    safeUnmuteAudio();
     audio.pause();
     btnPlay.innerHTML = SVG_PLAY;
     savePlaybackState();
@@ -2421,82 +2258,52 @@ searchClear.onclick = () => {
   searchInput.focus();
 };
 
-// ================= ZDARZENIA AUDIO (DUAL-DECK) =================
-function bindAudioDeckEvents(deck) {
-  deck.addEventListener('ended', () => {
-    if (deck !== audio) return;
-    if (!isSwitching) {
-      if (queueIndex + 1 < queue.length) {
-        isSwitching = true;
-        transitionToNext(false);
-        setTimeout(() => { isSwitching = false; }, 800);
-      } else {
-        audio.pause();
-        btnPlay.innerHTML = SVG_PLAY;
-        savePlaybackState();
-      }
+// ================= ZDARZENIA AUDIO =================
+audio.addEventListener('ended', () => {
+  if (!isSwitching) playNext();
+});
+
+audio.addEventListener('timeupdate', () => {
+  if (audio.duration && !isNaN(audio.duration)) {
+    if (!isDraggingSeek) {
+      updateSeekUI((audio.currentTime / audio.duration) * 100);
+      timeCurrentEl.textContent = formatTime(audio.currentTime);
+      timeRemainingEl.textContent = `-${formatTime(audio.duration - audio.currentTime)}`;
     }
-  });
-
-  deck.addEventListener('timeupdate', () => {
-    if (deck !== audio) return;
-    if (deck.duration && !isNaN(deck.duration)) {
-      if (!isDraggingSeek) {
-        updateSeekUI((deck.currentTime / deck.duration) * 100);
-        timeCurrentEl.textContent = formatTime(deck.currentTime);
-        timeRemainingEl.textContent = `-${formatTime(deck.duration - deck.currentTime)}`;
-      }
-      syncLyrics(deck.currentTime);
-      if (Math.abs(deck.currentTime - lastSavedTime) >= 3) {
-        lastSavedTime = deck.currentTime;
-        savePlaybackState();
-      }
-      const remaining = deck.duration - deck.currentTime;
-      if (!isSwitching && queueIndex + 1 < queue.length) {
-        if (crossfadeEnabled && deck.duration > CROSSFADE_DURATION + 1 && remaining <= CROSSFADE_DURATION) {
-          isSwitching = true;
-          transitionToNext(true);
-          setTimeout(() => { isSwitching = false; }, Math.round(CROSSFADE_DURATION * 1000) + 300);
-        } else if (!crossfadeEnabled && remaining <= 0.18) {
-          isSwitching = true;
-          transitionToNext(false);
-          setTimeout(() => { isSwitching = false; }, 800);
-        }
-      }
+    syncLyrics(audio.currentTime);
+    if (Math.abs(audio.currentTime - lastSavedTime) >= 3) {
+      lastSavedTime = audio.currentTime;
+      savePlaybackState();
     }
-  });
+    const remaining = audio.duration - audio.currentTime;
+    if (!isSwitching && queueIndex + 1 < queue.length && remaining <= 0.2) {
+      isSwitching = true;
+      playNext();
+      setTimeout(() => { isSwitching = false; }, 1200);
+    }
+  }
+});
 
-  deck.addEventListener('loadedmetadata', () => {
-    if (deck !== audio) return;
-    updatePositionState();
-  });
-  deck.addEventListener('playing', () => {
-    if (deck !== audio) return;
-    const track = getCurrentTrack();
-    if (track) updateMediaSession(track);
-  });
-  deck.addEventListener('play', () => {
-    if (deck !== audio) return;
-    btnPlay.innerHTML = SVG_PAUSE;
-    updatePositionState();
-  });
-  deck.addEventListener('pause', () => {
-    if (deck !== audio) return;
-    btnPlay.innerHTML = SVG_PLAY;
-    updatePositionState();
-    savePlaybackState();
-  });
-}
-
-bindAudioDeckEvents(audioA);
-bindAudioDeckEvents(audioB);
+audio.addEventListener('loadedmetadata', updatePositionState);
+audio.addEventListener('playing', () => {
+  safeUnmuteAudio();
+  const track = getCurrentTrack();
+  if (track) updateMediaSession(track);
+});
+audio.addEventListener('play', () => {
+  btnPlay.innerHTML = SVG_PAUSE;
+  updatePositionState();
+});
+audio.addEventListener('pause', () => {
+  btnPlay.innerHTML = SVG_PLAY;
+  updatePositionState();
+  savePlaybackState();
+});
 
 btnPlay.onclick = () => {
   if (!getCurrentTrack()) return;
   if (audio.paused) {
-    unlockStandbyDeck();
-    ensureAudioGraph();
-    setDeckGain(audio, 1, 0);
+    safeUnmuteAudio();
     audio.play().catch(() => {});
   } else {
     audio.pause();
@@ -2592,16 +2399,6 @@ document.getElementById('btn-clear').onclick = () => {
     loadTrackList();
   };
 };
-
-const toggleCrossfadeEl = document.getElementById('toggle-crossfade');
-if (toggleCrossfadeEl) {
-  toggleCrossfadeEl.checked = crossfadeEnabled;
-  toggleCrossfadeEl.onchange = () => {
-    crossfadeEnabled = toggleCrossfadeEl.checked;
-    localStorage.setItem(STORAGE_CROSSFADE_KEY, crossfadeEnabled ? '1' : '0');
-    if (crossfadeEnabled) ensureAudioGraph();
-  };
-}
 
 // Start
 loadAlbumCoversMap();
