@@ -1,4 +1,4 @@
-const CACHE_NAME = 'player-shell-v31';
+const CACHE_NAME = 'player-shell-v32';
 const ASSETS = [
   './',
   './index.html',
@@ -27,7 +27,7 @@ const STORE_NAME = 'tracks';
 
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = (e) => {
       const database = e.target.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
@@ -35,6 +35,9 @@ function openDB() {
       }
       if (!database.objectStoreNames.contains('artistPhotos')) {
         database.createObjectStore('artistPhotos', { keyPath: 'artist' });
+      }
+      if (!database.objectStoreNames.contains('albumCovers')) {
+        database.createObjectStore('albumCovers', { keyPath: 'album' });
       }
     };
     req.onsuccess = () => resolve(req.result);
