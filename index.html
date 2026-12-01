@@ -57,7 +57,7 @@
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-value" id="stat-songs">0</div>
-          <div class="stat-label">Piosenki</div>
+          <div class="stat-label">Utwory</div>
         </div>
         <div class="stat-card">
           <div class="stat-value" id="stat-albums">0</div>
@@ -84,6 +84,13 @@
             <span class="ios-slider"></span>
           </label>
         </div>
+        <div class="manage-info-row manage-sub-row" id="row-hide-self-producer" style="display:none;">
+          <span>Ukryj producenta, gdy to wykonawca</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="toggle-hide-self-producer">
+            <span class="ios-slider"></span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -92,7 +99,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v33</span>
+          <span class="manage-info-val" id="app-version-label">v34</span>
         </div>
       </div>
     </div>
@@ -177,7 +184,6 @@
   <section id="view-library" class="view">
     <div class="lib-header" id="lib-header">
       <h1 id="lib-title">Biblioteka</h1>
-      <button class="back-btn" id="lib-back" style="display:none;">‹ Wróć</button>
     </div>
     <div id="lib-content"></div>
   </section>
@@ -264,6 +270,8 @@
   </div>
 
   <div id="toast"></div>
+
+  <div class="nav-bottom-fade" id="nav-bottom-fade" aria-hidden="true"></div>
 
   <!-- DOLNY PASEK LIQUID GLASS -->
   <nav class="glass-nav">
