@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v36';
+const APP_VERSION = 'v37';
 const META_VERSION = 35;
 let isBackfillingMeta = false;
 
@@ -267,8 +267,8 @@ let dragStartPct = 0;
 let currentPct = 0;
 let pendingSeekPct = null;
 
-const SVG_PLAY = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-const SVG_PAUSE = '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+const SVG_PLAY = '<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>';
+const SVG_PAUSE = '<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg>';
 
 function showStatus(msg, autoHide = false) {
   if (statusTimer) clearTimeout(statusTimer);
@@ -590,7 +590,7 @@ function renderLyrics(instant = true) {
 }
 
 // Stała kotwica aktywnego wersu (ok. 76px od góry kontenera tekstu — dłuższy poprzedni wers zanika u góry)
-const LYRIC_ANCHOR_OFFSET = 26;
+const LYRIC_ANCHOR_OFFSET = 74;
 
 function syncLyrics(currentTime, forceScroll = false, instant = false) {
   if (parsedLyrics.length === 0 || playerMode !== 'lyrics') return;
