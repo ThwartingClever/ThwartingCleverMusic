@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v28';
+const APP_VERSION = 'v29';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
@@ -44,6 +44,8 @@ let libState = { screen: 'root', filter: null, fromArtist: null };
 let playerMode = 'cover';
 const STORAGE_STATE_KEY = 'playerState_v1';
 const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
+const STORAGE_CROSSFADE_KEY = 'crossfadeEnabled_v1';
+let crossfadeEnabled = localStorage.getItem(STORAGE_CROSSFADE_KEY) === '1';
 let albumCoversMap = {};
 let longPressPayload = null;
 let toastTimer = null;
@@ -267,70 +269,60 @@ function updateMeshGradientFromCover(coverUrl) {
   img.src = coverUrl;
 }
 
-// ================= TRYB ODTWARZACZA (OKŁADKA / TEKST / KOLEJKA + ANIMACJA OKŁADKI) =================
+// ================= TRYB ODTWARZACZA (OKŁADKA / TEKST / KOLEJKA + NOWA ANIMACJA) =================
+let modeAnimTimer = null;
+
 function setPlayerMode(mode) {
   const nextMode = (playerMode === mode) ? 'cover' : mode;
   if (nextMode === playerMode) return;
 
   showPlayerControls();
-
-  const coverWrap = document.getElementById('cover-wrap');
-  const metaRow = document.querySelector('.player-meta-row');
-  const isPlayerVisible = viewPlayer.classList.contains('active');
-
-  let firstCover, firstMeta;
-  if (isPlayerVisible) {
-    firstCover = coverWrap.getBoundingClientRect();
-    firstMeta = metaRow.getBoundingClientRect();
+  if (modeAnimTimer) {
+    clearTimeout(modeAnimTimer);
+    modeAnimTimer = null;
   }
 
-  playerMode = nextMode;
-  viewPlayer.classList.toggle('compact', playerMode !== 'cover');
-  btnLyrics.classList.toggle('active', playerMode === 'lyrics');
-  btnQueue.classList.toggle('active', playerMode === 'queue');
-  inlineLyricsEl.classList.toggle('active', playerMode === 'lyrics');
-  inlineQueueEl.classList.toggle('active', playerMode === 'queue');
+  const coverWrap = document.getElementById('cover-wrap');
+  const playerMiddle = document.querySelector('.player-middle');
+  const isPlayerVisible = viewPlayer.classList.contains('active');
+  const wasCover = (playerMode === 'cover');
+  const toCover = (nextMode === 'cover');
 
-  if (playerMode === 'lyrics') renderLyrics(true);
-  if (playerMode === 'queue') renderInlineQueue();
+  coverWrap.classList.remove('anim-mini-in', 'anim-big-in', 'anim-big-out');
+  playerMiddle.classList.remove('anim-in');
 
-  if (isPlayerVisible && firstCover && firstCover.width > 0) {
-    const lastCover = coverWrap.getBoundingClientRect();
-    const lastMeta = metaRow.getBoundingClientRect();
+  const applyModeState = () => {
+    playerMode = nextMode;
+    viewPlayer.classList.toggle('compact', playerMode !== 'cover');
+    btnLyrics.classList.toggle('active', playerMode === 'lyrics');
+    btnQueue.classList.toggle('active', playerMode === 'queue');
+    inlineLyricsEl.classList.toggle('active', playerMode === 'lyrics');
+    inlineQueueEl.classList.toggle('active', playerMode === 'queue');
 
-    const dxC = firstCover.left - lastCover.left;
-    const dyC = firstCover.top - lastCover.top;
-    const swC = firstCover.width / lastCover.width;
-    const shC = firstCover.height / lastCover.height;
+    if (playerMode === 'lyrics') renderLyrics(true);
+    if (playerMode === 'queue') renderInlineQueue();
 
-    const dxM = firstMeta.left - lastMeta.left;
-    const dyM = firstMeta.top - lastMeta.top;
+    if (isPlayerVisible) {
+      if (toCover) {
+        void coverWrap.offsetWidth;
+        coverWrap.classList.add('anim-big-in');
+      } else {
+        void coverWrap.offsetWidth;
+        coverWrap.classList.add('anim-mini-in');
+        playerMiddle.classList.add('anim-in');
+      }
+      modeAnimTimer = setTimeout(() => {
+        coverWrap.classList.remove('anim-mini-in', 'anim-big-in', 'anim-big-out');
+        playerMiddle.classList.remove('anim-in');
+      }, 420);
+    }
+  };
 
-    coverWrap.style.transition = 'none';
-    coverWrap.style.transformOrigin = 'top left';
-    coverWrap.style.transform = `translate(${dxC}px, ${dyC}px) scale(${swC}, ${shC})`;
-
-    metaRow.style.transition = 'none';
-    metaRow.style.transform = `translate(${dxM}px, ${dyM}px)`;
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const ease = 'transform 0.54s cubic-bezier(0.22, 1, 0.36, 1)';
-        coverWrap.style.transition = ease;
-        coverWrap.style.transform = 'none';
-
-        metaRow.style.transition = ease;
-        metaRow.style.transform = 'none';
-
-        setTimeout(() => {
-          coverWrap.style.transition = '';
-          coverWrap.style.transformOrigin = '';
-          coverWrap.style.transform = '';
-          metaRow.style.transition = '';
-          metaRow.style.transform = '';
-        }, 560);
-      });
-    });
+  if (isPlayerVisible && wasCover && !toCover) {
+    coverWrap.classList.add('anim-big-out');
+    modeAnimTimer = setTimeout(applyModeState, 190);
+  } else {
+    applyModeState();
   }
 }
 
@@ -1394,6 +1386,7 @@ function playCurrent(openPlayer = false) {
   const track = getCurrentTrack();
   if (!track) return;
 
+  audio.volume = 1;
   audio.src = `./local-track/${track.id}`;
   audio.play().catch(() => {});
 
@@ -1738,6 +1731,9 @@ function renderTrackItems(list, container, onPick, showCredits = false) {
       () => {
         if (onPick) {
           onPick(track, idx);
+        } else if (isTrackSingle(track)) {
+          libState = { screen: 'single', filter: track.id, fromArtist: libState.screen === 'artists' ? libState.filter : null };
+          switchTab('library');
         } else {
           startQueue(list, idx, true);
         }
@@ -1884,6 +1880,65 @@ function renderLibrary() {
     } else {
       renderTrackItems(singles, libContent, null, false);
     }
+  } else if (libState.screen === 'single') {
+    const track = tracks.find(t => t.id === libState.filter);
+    if (!track) {
+      libState = { screen: 'songs', filter: null, fromArtist: null };
+      renderLibrary();
+      return;
+    }
+    libHeader.style.display = 'none';
+    const hero = document.createElement('div');
+    hero.className = 'album-hero';
+    const coverHtml = track.hasCover
+      ? `<img class="album-hero-cover" src="./local-cover/${track.id}" alt="">`
+      : `<div class="album-hero-cover"></div>`;
+    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
+    const metaLine = [rawGenre, track.year].filter(Boolean).join(' · ');
+    const genreHtml = metaLine ? `<p class="album-hero-genre">${metaLine}</p>` : '';
+
+    hero.innerHTML = `
+      ${coverHtml}
+      <h2 class="album-hero-title">${track.title}</h2>
+      <p class="album-hero-artist">${track.artist}</p>
+      ${genreHtml}
+      <button class="album-play-btn" id="btn-play-single">▶ Odtwórz</button>
+    `;
+    libContent.appendChild(hero);
+
+    const playSingleBtn = document.getElementById('btn-play-single');
+    attachLongPressMenu(
+      playSingleBtn,
+      { title: track.title, items: [track], track, kind: 'track', showCredits: true },
+      () => startQueue([track], 0, true)
+    );
+
+    const current = getCurrentTrack();
+    const ul = document.createElement('ul');
+    ul.className = 'album-tracklist';
+    const li = document.createElement('li');
+    if (current && current.id === track.id) li.className = 'active';
+    const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
+    li.innerHTML = `
+      <span class="track-num">1</span>
+      <div class="item-info">
+        <div class="item-title">${track.title}</div>
+      </div>
+      ${durHtml}
+    `;
+    attachLongPressMenu(
+      li,
+      { title: track.title, items: [track], track, kind: 'track', showCredits: true },
+      () => startQueue([track], 0, true)
+    );
+    ul.appendChild(li);
+    libContent.appendChild(ul);
+
+    const durSummary = formatTotalDuration(track.duration);
+    const footer = document.createElement('div');
+    footer.className = 'album-footer-summary';
+    footer.textContent = durSummary ? `1 utwór, ${durSummary}` : '1 utwór';
+    libContent.appendChild(footer);
   } else if (libState.screen === 'albums') {
     if (!libState.filter) {
       libTitle.textContent = 'Albumy';
@@ -2074,7 +2129,11 @@ function renderLibrary() {
 }
 
 libBack.onclick = () => {
-  if (libState.screen === 'albums' && libState.fromArtist) {
+  if (libState.screen === 'single') {
+    libState = libState.fromArtist
+      ? { screen: 'artists', filter: libState.fromArtist, fromArtist: null }
+      : { screen: 'songs', filter: null, fromArtist: null };
+  } else if (libState.screen === 'albums' && libState.fromArtist) {
     libState = { screen: 'artists', filter: libState.fromArtist, fromArtist: null };
   } else if (libState.filter) {
     libState.filter = null;
@@ -2193,7 +2252,11 @@ audio.addEventListener('timeupdate', () => {
       lastSavedTime = audio.currentTime;
       savePlaybackState();
     }
-    if (!isSwitching && queueIndex + 1 < queue.length && audio.duration - audio.currentTime <= 0.48) {
+    const remaining = audio.duration - audio.currentTime;
+    if (crossfadeEnabled && !isSwitching && queueIndex + 1 < queue.length && remaining <= 0.65 && remaining > 0.15) {
+      audio.volume = Math.max(0.15, remaining / 0.65);
+    }
+    if (!isSwitching && queueIndex + 1 < queue.length && remaining <= 0.48) {
       isSwitching = true;
       playNext();
       setTimeout(() => { isSwitching = false; }, 1500);
@@ -2303,6 +2366,15 @@ document.getElementById('btn-clear').onclick = () => {
     loadTrackList();
   };
 };
+
+const toggleCrossfadeEl = document.getElementById('toggle-crossfade');
+if (toggleCrossfadeEl) {
+  toggleCrossfadeEl.checked = crossfadeEnabled;
+  toggleCrossfadeEl.onchange = () => {
+    crossfadeEnabled = toggleCrossfadeEl.checked;
+    localStorage.setItem(STORAGE_CROSSFADE_KEY, crossfadeEnabled ? '1' : '0');
+  };
+}
 
 // Start
 loadAlbumCoversMap();
