@@ -1,4 +1,4 @@
-const CACHE_NAME = 'player-shell-v35';
+const CACHE_NAME = 'player-shell-v36';
 const ASSETS = [
   './',
   './index.html',
