@@ -1,4 +1,4 @@
-const CACHE_NAME = 'player-shell-v28';
+const CACHE_NAME = 'player-shell-v29';
 const ASSETS = [
   './',
   './index.html',
@@ -42,11 +42,26 @@ function openDB() {
   });
 }
 
+const trackMemoryCache = new Map();
+
 function getRecord(id) {
+  if (trackMemoryCache.has(id)) {
+    return Promise.resolve(trackMemoryCache.get(id));
+  }
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const req = tx.objectStore(STORE_NAME).get(id);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const res = req.result;
+      if (res && res.blob) {
+        if (trackMemoryCache.size >= 4) {
+          const firstKey = trackMemoryCache.keys().next().value;
+          trackMemoryCache.delete(firstKey);
+        }
+        trackMemoryCache.set(id, res);
+      }
+      resolve(res);
+    };
     req.onerror = () => reject(req.error);
   }));
 }
