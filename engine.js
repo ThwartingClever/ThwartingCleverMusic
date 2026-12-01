@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v33';
+const APP_VERSION = 'v34';
 const META_VERSION = 27;
 let isBackfillingMeta = false;
 
@@ -34,7 +34,6 @@ const statusEl = document.getElementById('status');
 
 const libHeader = document.getElementById('lib-header');
 const libTitle = document.getElementById('lib-title');
-const libBack = document.getElementById('lib-back');
 const libContent = document.getElementById('lib-content');
 const searchInput = document.getElementById('search-input');
 const searchClear = document.getElementById('search-clear');
@@ -54,13 +53,65 @@ let playerMode = 'cover';
 const STORAGE_STATE_KEY = 'playerState_v1';
 const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
 const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
+const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
 let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
+let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
+
+function normalizePersonName(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function splitNameList(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(/\s*(?:,|&|;|\/|\bfeat\.?\b|\bft\.?\b|\bwith\b)\s*/i)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function getFormattedProducers(track) {
+  if (!track || !alwaysShowProducers) return '';
+  const rawComposer = String(track.composer || '').trim();
+  if (!rawComposer) return '';
+
+  let producers = splitNameList(rawComposer);
+  if (producers.length === 0) return '';
+
+  if (hideSelfProducer) {
+    const artistNames = new Set([
+      ...splitNameList(track.artist),
+      ...splitNameList(track.albumArtist),
+      String(track.artist || '').trim(),
+      String(track.albumArtist || '').trim()
+    ].map(normalizePersonName).filter(Boolean));
+
+    producers = producers.filter(p => !artistNames.has(normalizePersonName(p)));
+  }
+
+  // Usuń duplikaty zachowując kolejność
+  const seen = new Set();
+  producers = producers.filter(p => {
+    const key = normalizePersonName(p);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  if (producers.length === 0) return '';
+  if (producers.length === 1) return producers[0];
+  if (producers.length === 2) return `${producers[0]} & ${producers[1]}`;
+  return `${producers.slice(0, -1).join(', ')} & ${producers[producers.length - 1]}`;
+}
 
 function formatTrackArtist(track) {
   if (!track) return '';
   const base = track.artist || '';
-  if (alwaysShowProducers && track.composer && track.composer.trim()) {
-    return `${base} ♬${track.composer.trim()}`;
+  const prod = getFormattedProducers(track);
+  if (prod) {
+    return `${base} ♬${prod}`;
   }
   return base;
 }
@@ -683,11 +734,17 @@ document.querySelectorAll('.sheet-backdrop').forEach(bg => {
 });
 
 // ================= NAWIGACJA ZAKŁADEK =================
+function updateNavBottomFade(tab) {
+  const fadeEl = document.getElementById('nav-bottom-fade');
+  if (fadeEl) fadeEl.classList.toggle('hidden', tab === 'player');
+}
+
 function switchTab(tab) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
   document.getElementById(`view-${tab}`).classList.add('active');
   document.querySelector(`.nav-item[data-tab="${tab}"]`).classList.add('active');
+  updateNavBottomFade(tab);
   if (tab === 'player') showPlayerControls();
   if (tab === 'manage') renderManageStats();
   if (tab === 'library') renderLibrary();
@@ -1975,7 +2032,6 @@ function renderLibrary() {
 
   if (libState.screen === 'root') {
     libTitle.textContent = 'Biblioteka';
-    libBack.style.display = 'none';
     libContent.innerHTML = `
       <ul class="menu-list">
         <li data-go="artists">
@@ -2002,7 +2058,6 @@ function renderLibrary() {
     return;
   }
 
-  libBack.style.display = 'flex';
 
   if (libState.screen === 'playlists') {
     libTitle.textContent = 'Playlisty';
@@ -2058,7 +2113,7 @@ function renderLibrary() {
     const li = document.createElement('li');
     if (current && current.id === track.id) li.className = 'active';
     const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
-    const singleSub = (alwaysShowProducers && track.composer) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
+    const singleSub = getFormattedProducers(track) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
     li.innerHTML = `
       <span class="track-num">1</span>
       <div class="item-info">
@@ -2151,7 +2206,7 @@ function renderLibrary() {
         const li = document.createElement('li');
         if (current && current.id === track.id) li.className = 'active';
         const num = track.track < 999 ? track.track : idx + 1;
-        const sub = (track.artist !== sample.albumArtist || (alwaysShowProducers && track.composer)) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
+        const sub = (track.artist !== sample.albumArtist || Boolean(getFormattedProducers(track))) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
         const durHtml = track.duration > 0 ? `<span class="track-duration">${formatTime(track.duration)}</span>` : '';
         li.innerHTML = `
           <span class="track-num">${num}</span>
@@ -2202,16 +2257,11 @@ function renderLibrary() {
           ? `<img class="artist-avatar" src="${avatarSrc}" alt="">`
           : `<div class="artist-avatar-placeholder">${initial}</div>`;
 
-        const subParts = [];
-        if (artistAlbumNames.size > 0) subParts.push(pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów'));
-        subParts.push(pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów'));
-
         const li = document.createElement('li');
         li.innerHTML = `
           ${avatarHtml}
           <div class="item-info">
             <div class="item-title">${artistName}</div>
-            <div class="item-sub">${subParts.join(' · ')}</div>
           </div>
           <span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>
         `;
@@ -2284,22 +2334,36 @@ function renderLibrary() {
         renderTrackItems(artistSingles, libContent, null, false);
       }
 
-      const albumsLabel = pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów');
-      const singlesLabel = pluralPL(artistSingles.length, 'singiel', 'single', 'singli');
-      const tracksLabel = pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów');
+      const topStatsParts = [];
+      if (artistAlbumNames.size > 0) {
+        topStatsParts.push(pluralPL(artistAlbumNames.size, 'album', 'albumy', 'albumów'));
+      }
+      if (artistSingles.length > 0) {
+        topStatsParts.push(pluralPL(artistSingles.length, 'singiel', 'single', 'singli'));
+      }
+      const tracksLabel = artistTracks.length > 0
+        ? pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów')
+        : '';
 
-      const artistFooter = document.createElement('div');
-      artistFooter.className = 'artist-footer-summary';
-      artistFooter.innerHTML = `
-        <div>${albumsLabel}, ${singlesLabel}</div>
-        <div class="artist-footer-tracks">${tracksLabel}</div>
-      `;
-      libContent.appendChild(artistFooter);
+      if (topStatsParts.length > 0 || tracksLabel) {
+        const footerDivider = document.createElement('div');
+        footerDivider.className = 'artist-divider artist-footer-divider';
+        libContent.appendChild(footerDivider);
+
+        const artistFooter = document.createElement('div');
+        artistFooter.className = 'artist-footer-summary';
+        artistFooter.innerHTML = `
+          ${topStatsParts.length > 0 ? `<div>${topStatsParts.join(', ')}</div>` : ''}
+          ${tracksLabel ? `<div class="artist-footer-tracks">${tracksLabel}</div>` : ''}
+        `;
+        libContent.appendChild(artistFooter);
+      }
     }
   }
 }
 
-libBack.onclick = () => {
+function navigateLibraryBack() {
+  if (libState.screen === 'root') return;
   if (libState.screen === 'single') {
     libState = libState.fromArtist
       ? { screen: 'artists', filter: libState.fromArtist, fromArtist: null }
@@ -2312,7 +2376,41 @@ libBack.onclick = () => {
     libState = { screen: 'root', filter: null, fromArtist: null };
   }
   renderLibrary();
-};
+}
+
+// Gest cofania w Bibliotece (przesunięcie palcem w prawo)
+(function setupLibrarySwipeBack() {
+  const viewLib = document.getElementById('view-library');
+  if (!viewLib) return;
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+
+  viewLib.addEventListener('touchstart', (e) => {
+    if (document.body.classList.contains('modal-open') || libState.screen === 'root') {
+      tracking = false;
+      return;
+    }
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+
+  viewLib.addEventListener('touchend', (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const touch = e.changedTouches && e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      navigateLibraryBack();
+    }
+  }, { passive: true });
+
+  viewLib.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
+})();
 
 // ================= WYSZUKIWARKA (WYKONAWCY / ALBUMY / UTWORY) =================
 function renderSearch() {
@@ -2330,12 +2428,24 @@ function renderSearch() {
     (!q || t.album.toLowerCase().includes(q) || t.albumArtist.toLowerCase().includes(q))
   );
 
+  const matchingSingles = tracks.filter(track =>
+    isTrackSingle(track) && (
+      !q ||
+      track.title.toLowerCase().includes(q) ||
+      track.artist.toLowerCase().includes(q) ||
+      track.albumArtist.toLowerCase().includes(q) ||
+      track.album.toLowerCase().includes(q)
+    )
+  );
+
   const matchingTracks = tracks.filter(track =>
-    !q ||
-    track.title.toLowerCase().includes(q) ||
-    track.artist.toLowerCase().includes(q) ||
-    track.albumArtist.toLowerCase().includes(q) ||
-    track.album.toLowerCase().includes(q)
+    !isTrackSingle(track) && (
+      !q ||
+      track.title.toLowerCase().includes(q) ||
+      track.artist.toLowerCase().includes(q) ||
+      track.albumArtist.toLowerCase().includes(q) ||
+      track.album.toLowerCase().includes(q)
+    )
   );
 
   let hasAny = false;
@@ -2382,6 +2492,16 @@ function renderSearch() {
       libState = { screen: 'albums', filter: albumName, fromArtist: null };
       switchTab('library');
     });
+  }
+
+  if (matchingSingles.length > 0) {
+    hasAny = true;
+    const lbl = document.createElement('div');
+    lbl.className = 'lib-section-label';
+    lbl.textContent = 'Single';
+    searchResults.appendChild(lbl);
+
+    renderTrackItems(matchingSingles, searchResults, null, false);
   }
 
   if (matchingTracks.length > 0) {
@@ -2559,18 +2679,40 @@ document.getElementById('btn-clear').onclick = () => {
   };
 };
 
-// Przełącznik: Zawsze wyświetlaj producentów
+// Przełącznik: Zawsze wyświetlaj producentów + opcja ukrywania producenta będącego wykonawcą
 const toggleProducersEl = document.getElementById('toggle-producers');
+const rowHideSelfProducerEl = document.getElementById('row-hide-self-producer');
+const toggleHideSelfProducerEl = document.getElementById('toggle-hide-self-producer');
+
+function refreshProducersUI() {
+  if (rowHideSelfProducerEl) {
+    rowHideSelfProducerEl.style.display = alwaysShowProducers ? 'flex' : 'none';
+  }
+  const cur = getCurrentTrack();
+  if (cur) artistEl.textContent = formatTrackArtist(cur);
+  renderLibrary();
+  renderSearch();
+  if (playerMode === 'queue') renderInlineQueue();
+}
+
 if (toggleProducersEl) {
   toggleProducersEl.checked = alwaysShowProducers;
+  if (rowHideSelfProducerEl) {
+    rowHideSelfProducerEl.style.display = alwaysShowProducers ? 'flex' : 'none';
+  }
   toggleProducersEl.onchange = () => {
     alwaysShowProducers = toggleProducersEl.checked;
     localStorage.setItem(STORAGE_PRODUCERS_KEY, alwaysShowProducers ? '1' : '0');
-    const cur = getCurrentTrack();
-    if (cur) artistEl.textContent = formatTrackArtist(cur);
-    renderLibrary();
-    renderSearch();
-    if (playerMode === 'queue') renderInlineQueue();
+    refreshProducersUI();
+  };
+}
+
+if (toggleHideSelfProducerEl) {
+  toggleHideSelfProducerEl.checked = hideSelfProducer;
+  toggleHideSelfProducerEl.onchange = () => {
+    hideSelfProducer = toggleHideSelfProducerEl.checked;
+    localStorage.setItem(STORAGE_HIDE_SELF_PRODUCER_KEY, hideSelfProducer ? '1' : '0');
+    refreshProducersUI();
   };
 }
 
@@ -2592,6 +2734,7 @@ if (playerMetaRowEl) {
 }
 
 // Start
+updateNavBottomFade('player');
 loadAlbumCoversMap();
 bindStaticHighlights();
 initDB().then(loadTrackList);
