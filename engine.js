@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v35';
+const APP_VERSION = 'v36';
 const META_VERSION = 35;
 let isBackfillingMeta = false;
 
@@ -62,8 +62,10 @@ const STORAGE_STATE_KEY = 'playerState_v1';
 const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
 const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
 const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
+const STORAGE_SHOW_GENRE_KEY = 'showGenre_v1';
 let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
 let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
+let showGenre = localStorage.getItem(STORAGE_SHOW_GENRE_KEY) !== '0';
 
 function normalizePersonName(name) {
   return String(name || '')
@@ -2252,6 +2254,8 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     const coverSrc = track.hasCover ? `./local-cover/${track.id}` : null;
     setMesh(coverSrc);
 
+    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
+    const genreHtml = (showGenre && rawGenre) ? `<p class="album-hero-genre">${rawGenre}</p>` : '';
     const hero = document.createElement('div');
     hero.className = 'album-hero';
     const coverHtml = coverSrc
@@ -2260,7 +2264,8 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     hero.innerHTML = `
       ${coverHtml}
       <h2 class="album-hero-title">${track.title}</h2>
-      <p class="album-hero-artist clickable" data-role="single-hero-artist">${track.artist}</p>
+      <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="single-hero-artist">${track.artist}</p>
+      ${genreHtml}
       <button class="album-play-btn" data-role="btn-play-single">▶ Odtwórz</button>
     `;
     contentTarget.appendChild(hero);
@@ -2310,12 +2315,13 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     const durSummary = formatTotalDuration(track.duration);
     const line1 = durSummary ? `1 utwór, ${durSummary}` : '1 utwór';
     const dateLine = track.releaseDate || track.year || '';
-    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
 
-    const footerLines = [line1, dateLine, rawGenre].filter(Boolean);
     const footer = document.createElement('div');
-    footer.className = 'album-footer-summary';
-    footer.innerHTML = footerLines.map(line => `<div class="album-footer-line">${line}</div>`).join('');
+    footer.className = 'album-footer-row';
+    footer.innerHTML = `
+      <span>${line1}</span>
+      ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
+    `;
     contentTarget.appendChild(footer);
   } else if (state.screen === 'albums') {
     if (!state.filter) {
@@ -2338,6 +2344,8 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       const coverSrc = getAlbumCoverSrc(sample.album, albumTracks);
       setMesh(coverSrc);
 
+      const rawGenre = (albumTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
+      const genreHtml = (showGenre && rawGenre) ? `<p class="album-hero-genre">${rawGenre}</p>` : '';
       const hero = document.createElement('div');
       hero.className = 'album-hero';
       const coverHtml = coverSrc
@@ -2347,7 +2355,8 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       hero.innerHTML = `
         ${coverHtml}
         <h2 class="album-hero-title">${sample.album}</h2>
-        <p class="album-hero-artist clickable" data-role="album-hero-artist">${sample.albumArtist}</p>
+        <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="album-hero-artist">${sample.albumArtist}</p>
+        ${genreHtml}
         <button class="album-play-btn" data-role="btn-play-album">▶ Odtwórz</button>
       `;
       contentTarget.appendChild(hero);
@@ -2411,12 +2420,13 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       const line1 = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
       const dateTrack = albumTracks.find(t => t.releaseDate) || albumTracks.find(t => t.year) || {};
       const dateLine = dateTrack.releaseDate || dateTrack.year || '';
-      const rawGenre = (albumTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
 
-      const footerLines = [line1, dateLine, rawGenre].filter(Boolean);
       const footer = document.createElement('div');
-      footer.className = 'album-footer-summary';
-      footer.innerHTML = footerLines.map(line => `<div class="album-footer-line">${line}</div>`).join('');
+      footer.className = 'album-footer-row';
+      footer.innerHTML = `
+        <span>${line1}</span>
+        ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
+      `;
       contentTarget.appendChild(footer);
     }
   } else if (state.screen === 'artists') {
@@ -2970,6 +2980,16 @@ if (toggleHideSelfProducerEl) {
     hideSelfProducer = toggleHideSelfProducerEl.checked;
     localStorage.setItem(STORAGE_HIDE_SELF_PRODUCER_KEY, hideSelfProducer ? '1' : '0');
     refreshProducersUI();
+  };
+}
+
+const toggleShowGenreEl = document.getElementById('toggle-show-genre');
+if (toggleShowGenreEl) {
+  toggleShowGenreEl.checked = showGenre;
+  toggleShowGenreEl.onchange = () => {
+    showGenre = toggleShowGenreEl.checked;
+    localStorage.setItem(STORAGE_SHOW_GENRE_KEY, showGenre ? '1' : '0');
+    renderLibrary();
   };
 }
 
