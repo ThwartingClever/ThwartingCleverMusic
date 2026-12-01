@@ -1416,3 +1416,109 @@ body.modal-open {
 .player-meta-row.touch-active {
   opacity: 0.72;
 }
+
+
+/* ================= v34 STYLE UPDATES ================= */
+/* Unified fading-ends separator lines (gray & red #fa2d48) across entire app */
+.sheet-menu li::after {
+  left: 4px;
+  right: 4px;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 8%, rgba(255, 255, 255, 0.16) 92%, transparent 100%);
+}
+.sheet-menu li.sep-red::after {
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, #fa2d48 8%, #fa2d48 92%, transparent 100%);
+}
+
+.menu-list li,
+.item-list li,
+.album-tracklist li,
+.manage-action-btn {
+  position: relative;
+  border-bottom: none !important;
+}
+.menu-list li::after,
+.item-list li::after,
+.album-tracklist li::after,
+.manage-action-btn::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.14) 8%, rgba(255, 255, 255, 0.14) 92%, transparent 100%);
+  pointer-events: none;
+}
+.manage-action-btn:last-child::after {
+  display: none;
+}
+
+.manage-sub-row {
+  position: relative;
+}
+.manage-sub-row::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.14) 8%, rgba(255, 255, 255, 0.14) 92%, transparent 100%);
+  pointer-events: none;
+}
+
+.album-tracklist {
+  position: relative;
+  border-top: none !important;
+}
+.album-tracklist::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 8%, rgba(255, 255, 255, 0.16) 92%, transparent 100%);
+}
+
+.artist-divider {
+  border-top: none !important;
+  height: 1px;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 8%, rgba(255, 255, 255, 0.16) 92%, transparent 100%);
+  margin: 0 0 10px 0;
+}
+.artist-footer-divider {
+  margin: 18px 0 12px 0;
+}
+.artist-footer-summary {
+  margin: 0 2px 10px 2px;
+}
+
+/* Bottom fade gradient above navigation so content never bleeds under nav icons */
+.nav-bottom-fade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.88) 38%,
+    rgba(0, 0, 0, 1) 62%,
+    rgba(0, 0, 0, 1) 100%
+  );
+  pointer-events: none;
+  z-index: 90;
+  transition: opacity 0.18s ease;
+}
+.nav-bottom-fade.hidden {
+  opacity: 0;
+}
