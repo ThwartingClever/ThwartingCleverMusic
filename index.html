@@ -13,6 +13,7 @@
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
   <input type="file" id="artist-photo-input" accept="image/*" style="display:none;">
+  <input type="file" id="album-photo-input" accept="image/*" style="display:none;">
 
   <!-- 1. EKRAN GŁÓWNY -->
   <section id="view-home" class="view">
@@ -78,7 +79,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v31</span>
+          <span class="manage-info-val" id="app-version-label">v32</span>
         </div>
       </div>
     </div>
@@ -193,10 +194,8 @@
         <button class="sheet-close" data-close="sheet-more">✕</button>
       </div>
       <ul class="sheet-menu">
+        <li id="opt-go-artist">🎤 Idź do wykonawcy</li>
         <li id="opt-go-album">💿 Idź do albumu</li>
-        <li id="opt-go-artist">🎤 Idź do artysty</li>
-        <li id="opt-credits">✍️ Pokaż autorów</li>
-        <li id="opt-toggle-single">🎵 Oznacz jako singiel</li>
         <li id="opt-more-delete" class="danger">🗑 Usuń z biblioteki</li>
       </ul>
     </div>
