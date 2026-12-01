@@ -1056,7 +1056,7 @@ function loadArtistPhotosCache() {
   });
 }
 
-async function loadTrackList() {
+async async function loadTrackList() {
   await loadArtistPhotosCache();
   return new Promise((resolve) => {
     tracks = [];
