@@ -1643,3 +1643,60 @@ body.modal-open {
   font-weight: 400;
   line-height: 1.55;
 }
+
+
+/* ================= v36 STYLE UPDATES ================= */
+/* 1) Lock player controls in the exact same position across cover, lyrics, and queue modes */
+#view-player,
+#view-player:not(.compact),
+#view-player.compact {
+  --controls-bottom: calc(var(--nav-space) + 52px);
+}
+.player-bottom {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+/* 2) Equal vertical gap: cover -> title (20px) == artist -> seek bar (20px) */
+#view-player.active:not(.compact) {
+  justify-content: flex-end;
+}
+#view-player:not(.compact) .player-top {
+  margin-bottom: 2px;
+}
+#view-player:not(.compact) .player-cover-wrap {
+  width: min(100%, 350px, calc(100dvh - var(--controls-bottom) - var(--controls-height) - 138px));
+  margin: 0 auto 20px auto;
+}
+
+/* 3) Genre right under artist name on album/single pages (plain non-bold, keeps '-' and '/') */
+.album-hero-artist {
+  margin: 0 0 4px 0;
+}
+.album-hero-genre {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: rgba(255,255,255,0.52);
+  margin: 2px 0 14px 0;
+}
+.album-hero-artist.no-genre {
+  margin-bottom: 14px;
+}
+
+/* 4) Album/single bottom row: track count & duration on left, release date/year on right */
+.album-footer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 2px 10px 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.48);
+  line-height: 1.5;
+}
+.album-footer-date {
+  text-align: right;
+  flex-shrink: 0;
+}
