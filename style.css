@@ -1700,3 +1700,27 @@ body.modal-open {
   text-align: right;
   flex-shrink: 0;
 }
+
+
+/* ================= v37 STYLE UPDATES ================= */
+/* 1) Keep small initial top gap (18px), smooth top fade for previous line when scrolling */
+#inline-lyrics {
+  padding: 18px 10px 140px 2px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 calc(100% - 64px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 calc(100% - 64px), transparent 100%);
+}
+
+/* 2) Enlarged player controls */
+#view-player {
+  --controls-height: 132px;
+}
+.player-transport {
+  gap: 22px;
+}
+.ctrl-btn {
+  padding: 8px;
+}
+.sub-action-btn {
+  width: 46px;
+  height: 46px;
+}
