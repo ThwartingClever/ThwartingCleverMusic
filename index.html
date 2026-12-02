@@ -50,7 +50,7 @@
           <span>›</span>
         </button>
         <button class="manage-action-btn danger" id="btn-clear">
-          <span>🗑 Wyczyść całą bibliotekę</span>
+          <span class="btn-icon-label"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Wyczyść całą bibliotekę</span>
           <span>›</span>
         </button>
       </div>
@@ -155,7 +155,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v45</span>
+          <span class="manage-info-val" id="app-version-label">v46</span>
         </div>
       </div>
     </div>
@@ -302,9 +302,9 @@
       </div>
       <ul class="sheet-menu">
         <li id="opt-go-artist"><svg class="sheet-icon" width="20" height="20" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 14c1.66 0 3-1.34 3-3V5a3 3 0 0 0-6 0v6c0 1.66 1.34 3 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>Idź do wykonawcy</li>
-        <li id="opt-go-album" class="sep-red"><svg class="sheet-icon" width="20" height="20" viewBox="0 0 24 24" fill="#ffffff"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>Idź do albumu</li>
-        <li id="opt-credits" class="sep-red"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
-        <li id="opt-more-delete" class="danger">🗑 Usuń z biblioteki</li>
+        <li id="opt-go-album"><svg class="sheet-icon" width="20" height="20" viewBox="0 0 24 24" fill="#ffffff"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>Idź do albumu</li>
+        <li id="opt-credits"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
+        <li id="opt-more-delete" class="danger"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Usuń z biblioteki</li>
       </ul>
     </div>
   </div>
@@ -326,10 +326,10 @@
         <h3 id="track-action-title">Utwór</h3>
       </div>
       <ul class="sheet-menu">
-        <li id="opt-play-next">⏭ Odtwórz jako następne</li>
-        <li id="opt-add-queue" class="sep-red">➕ Dodaj do kolejki</li>
-        <li id="opt-long-credits" class="sep-red"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
-        <li id="opt-long-delete" class="danger">🗑 Usuń z biblioteki</li>
+        <li id="opt-play-next"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 34 24" fill="#ffffff" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 4 17.75z"/><path d="M17 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 17 17.75z"/></svg>Odtwórz jako następne</li>
+        <li id="opt-add-queue"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Dodaj do kolejki</li>
+        <li id="opt-long-credits"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
+        <li id="opt-long-delete" class="danger"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Usuń z biblioteki</li>
       </ul>
     </div>
   </div>
