@@ -1861,3 +1861,48 @@ body.modal-open {
   width: 100%;
   display: block;
 }
+
+
+/* ================= v40 STYLE UPDATES ================= */
+/* 1) Lyrics: crisp top when at scrollTop === 0, natural bottom end without pushing final lines to anchor */
+#inline-lyrics {
+  padding: 18px 10px 32px 2px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 calc(100% - 48px), transparent 100%);
+}
+#inline-lyrics.at-top {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0px, #000 calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0px, #000 calc(100% - 48px), transparent 100%);
+}
+#inline-lyrics.at-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 54px, #000 100%);
+}
+#inline-lyrics.at-top.at-bottom {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 2) Hide bottom navigation and fade overlay while iOS keyboard is open in Search */
+body.keyboard-open .glass-nav,
+body.keyboard-open .nav-bottom-fade {
+  display: none !important;
+}
+body.keyboard-open #view-search {
+  padding-bottom: 24px;
+}
+
+/* 3) Clickable album/single title when "Odtwórz" button is hidden */
+.album-hero-title.clickable {
+  cursor: pointer;
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 10px;
+  transition: opacity 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+.album-hero-title.clickable:active,
+.album-hero-title.clickable.touch-active {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 0.82;
+  transform: scale(0.98);
+}
