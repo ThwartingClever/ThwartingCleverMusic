@@ -1993,3 +1993,64 @@ body.keyboard-open #view-search {
 .queue-prev-section .item-list li {
   opacity: 0.62;
 }
+
+
+/* ================= v42 STYLE UPDATES ================= */
+/* 1) Queue headers styling: "Kolejka" & "Wymaż" match "Poprzednie" style; "Poprzednie" white; "Wymaż" grayish */
+.queue-top-row {
+  margin: 4px 0 8px 0;
+}
+.queue-top-row h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+.queue-prev-heading {
+  color: #fff;
+}
+.queue-clear-btn {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 2px 6px;
+}
+
+/* 2) Remove double separator line under last item in "Poprzednie" */
+.queue-prev-section {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+}
+.queue-prev-section .item-list li:last-child::after {
+  display: none;
+}
+
+/* 3) Segmented control in Zarządzaj for artist profile naming */
+.seg-control {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.seg-btn {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+}
+.seg-btn.active {
+  background: #fa2d48;
+  color: #fff;
+}
