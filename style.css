@@ -2260,3 +2260,22 @@ body.keyboard-open #view-search {
 .album-grid.ep-grid .album-grid-sub {
   font-size: 12px;
 }
+
+
+/* ================= v47 STYLE UPDATES ================= */
+/* Guarantee "Poprzednie" stays completely hidden above top edge even when only 0-2 tracks remain in queue */
+#inline-queue {
+  position: relative;
+  padding: 0;
+}
+.queue-prev-section {
+  padding: 6px 0 12px 0;
+  margin-bottom: 0;
+}
+.queue-upcoming-section {
+  padding: 6px 0 60px 0;
+}
+.queue-upcoming-section.has-prev {
+  min-height: 100%;
+  box-sizing: border-box;
+}
