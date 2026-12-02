@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v46';
+const APP_VERSION = 'v47';
 const META_VERSION = 45;
 let isBackfillingMeta = false;
 
@@ -902,6 +902,9 @@ function renderInlineQueue() {
     inlineQueueEl.appendChild(prevSec);
   }
 
+  const upcomingSec = document.createElement('div');
+  upcomingSec.className = previous.length > 0 ? 'queue-upcoming-section has-prev' : 'queue-upcoming-section';
+
   const topRow = document.createElement('div');
   topRow.className = 'queue-top-row';
   topRow.innerHTML = '<h3>Kolejka</h3>';
@@ -918,14 +921,14 @@ function renderInlineQueue() {
     };
     topRow.appendChild(clearBtn);
   }
-  inlineQueueEl.appendChild(topRow);
+  upcomingSec.appendChild(topRow);
 
   if (!current || upcoming.length === 0) {
     const empty = document.createElement('p');
     empty.style.color = 'rgba(255,255,255,0.45)';
     empty.style.fontSize = '15px';
     empty.textContent = current ? 'Brak kolejnych utworów w kolejce.' : 'Kolejka jest pusta.';
-    inlineQueueEl.appendChild(empty);
+    upcomingSec.appendChild(empty);
   } else {
     const ul = document.createElement('ul');
     ul.className = 'item-list';
@@ -945,19 +948,22 @@ function renderInlineQueue() {
       };
       ul.appendChild(li);
     });
-    inlineQueueEl.appendChild(ul);
+    upcomingSec.appendChild(ul);
   }
+
+  inlineQueueEl.appendChild(upcomingSec);
 
   if (previous.length > 0) {
     const snapToQueue = () => {
       lastAutoScrollAt = Date.now();
-      queueSnapTop = Math.max(0, topRow.offsetTop - 2);
+      queueSnapTop = Math.max(0, upcomingSec.offsetTop);
       inlineQueueEl.scrollTop = queueSnapTop;
       updateQueueEdgeMask();
     };
     requestAnimationFrame(() => {
       snapToQueue();
-      setTimeout(snapToQueue, 60);
+      setTimeout(snapToQueue, 80);
+      setTimeout(snapToQueue, 220);
     });
   } else {
     queueSnapTop = 0;
