@@ -12,6 +12,7 @@
 <body>
   <audio id="audio-player" playsinline></audio>
   <input type="file" id="file-input" multiple style="display:none;">
+  <input type="file" id="folder-input" webkitdirectory directory multiple style="display:none;">
   <input type="file" id="artist-photo-input" accept="image/*" style="display:none;">
   <input type="file" id="album-photo-input" accept="image/*" style="display:none;">
 
@@ -34,6 +35,10 @@
       <div class="manage-card">
         <button class="manage-action-btn primary" id="btn-add">
           <span>+ Dodaj utwory</span>
+          <span>›</span>
+        </button>
+        <button class="manage-action-btn primary" id="btn-add-folder">
+          <span>+ Dodaj folder</span>
           <span>›</span>
         </button>
         <button class="manage-action-btn" id="btn-fetch-artists">
@@ -113,7 +118,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v40</span>
+          <span class="manage-info-val" id="app-version-label">v41</span>
         </div>
       </div>
     </div>
