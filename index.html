@@ -27,7 +27,7 @@
   <!-- 2. ZARZĄDZAJ -->
   <section id="view-manage" class="view">
     <div class="lib-header">
-      <h1>Zarządzaj</h1>
+      <h1>Ustawienia</h1>
     </div>
 
     <div class="manage-section">
@@ -155,7 +155,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v42</span>
+          <span class="manage-info-val" id="app-version-label">v43</span>
         </div>
       </div>
     </div>
@@ -208,12 +208,10 @@
 
       <div class="player-controls-row">
         <button class="sub-action-btn" id="btn-lyrics" aria-label="Tekst">
-          <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 12 L21 12" />
-            <path d="M14 5 L21 5" />
-            <path d="M3 19h18" />
-            <path d="M3 5 L10 5" />
-            <path d="M6.5 5.5 L6.5 12" />
+          <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12.5 5H21" />
+            <path d="M3 12H21" />
+            <path d="M3 19H21" />
           </svg>
         </button>
 
@@ -240,13 +238,10 @@
         </div>
 
         <button class="sub-action-btn" id="btn-queue" aria-label="Kolejka">
-          <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 12 L21 12" />
-            <path d="M14 5 L21 5" />
-            <path d="M3 19h18" />
-            <path d="M3 5 L3 12" />
-            <path d="M4 8 L7 5" />
-            <path d="M4 9 L7 12" />
+          <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 5H11.5" />
+            <path d="M3 12H21" />
+            <path d="M3 19H21" />
           </svg>
         </button>
       </div>
@@ -306,9 +301,9 @@
         <h3 id="more-sheet-title">Opcje utworu</h3>
       </div>
       <ul class="sheet-menu">
-        <li id="opt-go-artist">🎤 Idź do wykonawcy</li>
-        <li id="opt-go-album" class="sep-red">💿 Idź do albumu</li>
-        <li id="opt-credits" class="sep-red">✍️ Pokaż autorów</li>
+        <li id="opt-go-artist"><svg class="sheet-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5a3 3 0 0 0-6 0v6c0 1.66 1.34 3 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>Idź do wykonawcy</li>
+        <li id="opt-go-album" class="sep-red"><svg class="sheet-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>Idź do albumu</li>
+        <li id="opt-credits" class="sep-red"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
         <li id="opt-more-delete" class="danger">🗑 Usuń z biblioteki</li>
       </ul>
     </div>
@@ -333,7 +328,7 @@
       <ul class="sheet-menu">
         <li id="opt-play-next">⏭ Odtwórz jako następne</li>
         <li id="opt-add-queue" class="sep-red">➕ Dodaj do kolejki</li>
-        <li id="opt-long-credits" class="sep-red">✍️ Pokaż autorów</li>
+        <li id="opt-long-credits" class="sep-red"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
         <li id="opt-long-delete" class="danger">🗑 Usuń z biblioteki</li>
       </ul>
     </div>
@@ -356,9 +351,9 @@
         <h3 id="artist-photo-sheet-title">Zdjęcie artysty</h3>
       </div>
       <ul class="sheet-menu">
-        <li id="opt-artist-fetch">🔍 Pobierz z internetu</li>
-        <li id="opt-artist-gallery">🖼 Wybierz z galerii</li>
-        <li id="opt-artist-reset">↺ Użyj okładki albumu</li>
+        <li id="opt-artist-fetch"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>Pobierz z internetu</li>
+        <li id="opt-artist-gallery"><i class="sheet-icon icon-mask icon-gallery" aria-hidden="true"></i>Wybierz z galerii</li>
+        <li id="opt-artist-reset"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg>Użyj okładki albumu</li>
       </ul>
     </div>
   </div>
@@ -374,8 +369,8 @@
       <span>Ekran główny</span>
     </button>
     <button class="nav-item" data-tab="manage">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-      <span>Zarządzaj</span>
+      <i class="nav-icon-mask icon-settings" aria-hidden="true"></i>
+      <span>Ustawienia</span>
     </button>
     <button class="nav-item active" data-tab="player">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -385,7 +380,7 @@
       <span>Odtwarzanie</span>
     </button>
     <button class="nav-item" data-tab="library">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4.5a2.5 2.5 0 1 1-1.5-2.29V7h5.5v4z"/></svg>
+      <i class="nav-icon-mask icon-library" aria-hidden="true"></i>
       <span>Biblioteka</span>
     </button>
     <button class="nav-item" data-tab="search">
