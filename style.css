@@ -1816,3 +1816,48 @@ body.modal-open {
 .lyric-line {
   white-space: pre-line;
 }
+
+
+/* ================= v39 STYLE UPDATES ================= */
+/* 1) Marquee: crisp left edge at rest (right-only fade), two-sided fade ONLY while moving */
+.marquee-wrap.is-overflowing {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+}
+.marquee-wrap.is-overflowing.is-moving {
+  -webkit-mask-image: linear-gradient(to right, transparent 0px, #000 12px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0px, #000 12px, #000 calc(100% - 16px), transparent 100%);
+}
+.marquee-wrap.is-scrolling .marquee-track {
+  animation: none !important;
+}
+
+/* 2) Bottom sheets: smooth slide-up / interactive swipe-down dismissal, no X button */
+.sheet-backdrop {
+  display: none;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+.sheet-backdrop.open {
+  display: flex;
+}
+.sheet-backdrop.visible {
+  opacity: 1;
+}
+.sheet {
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.sheet-backdrop.visible .sheet {
+  transform: translate3d(0, 0, 0);
+}
+.sheet-header {
+  display: block;
+  margin-bottom: 14px;
+}
+.sheet-header h3 {
+  padding-right: 0;
+  width: 100%;
+  display: block;
+}
