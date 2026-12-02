@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v39';
+const APP_VERSION = 'v40';
 const META_VERSION = 35;
 let isBackfillingMeta = false;
 
@@ -63,9 +63,11 @@ const STORAGE_ALBUM_COVERS_KEY = 'albumCovers_v1';
 const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
 const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
 const STORAGE_SHOW_GENRE_KEY = 'showGenre_v1';
+const STORAGE_HIDE_PLAY_BTN_KEY = 'hidePlayBtn_v1';
 let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
 let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
 let showGenre = localStorage.getItem(STORAGE_SHOW_GENRE_KEY) !== '0';
+let hidePlayBtn = localStorage.getItem(STORAGE_HIDE_PLAY_BTN_KEY) === '1';
 
 function normalizePersonName(name) {
   return String(name || '')
@@ -344,8 +346,9 @@ function setupScrollAutoHide(panelEl) {
   panelEl.addEventListener('touchcancel', endTouch, { passive: true });
 
   panelEl.addEventListener('scroll', () => {
-    if (panelEl === inlineLyricsEl && panelEl.scrollLeft !== 0) {
-      panelEl.scrollLeft = 0;
+    if (panelEl === inlineLyricsEl) {
+      if (panelEl.scrollLeft !== 0) panelEl.scrollLeft = 0;
+      updateLyricsEdgeMask();
     }
     if (!isPanelTouching && Date.now() - lastAutoScrollAt < 650) return;
     hidePlayerControlsTemporarily();
@@ -527,6 +530,14 @@ function extractLyricsFromTags(t) {
   return String(raw || '').trim();
 }
 
+function updateLyricsEdgeMask() {
+  if (!inlineLyricsEl) return;
+  const st = inlineLyricsEl.scrollTop;
+  const maxScroll = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
+  inlineLyricsEl.classList.toggle('at-top', st <= 4);
+  inlineLyricsEl.classList.toggle('at-bottom', maxScroll <= 4 || st >= maxScroll - 4);
+}
+
 function parseLRC(rawText) {
   if (!rawText) return [];
   const lines = rawText.split(/\r?\n/);
@@ -541,10 +552,19 @@ function parseLRC(rawText) {
       const mins = parseInt(m[1], 10);
       const secs = parseInt(m[2], 10);
       const frac = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0;
-      result.push({ time: mins * 60 + secs + frac, text: text || '♪' });
+      result.push({ time: mins * 60 + secs + frac, text: text || '♪', isEmpty: !text });
     }
   }
   result.sort((a, b) => a.time - b.time);
+
+  // Nie wyświetlaj pustej nutki (♪) jeśli występuje na samym końcu tekstu
+  for (let i = result.length - 1; i >= 0; i--) {
+    if (result[i].isEmpty) {
+      result[i].hiddenEnd = true;
+    } else {
+      break;
+    }
+  }
   return result;
 }
 
@@ -651,6 +671,7 @@ function renderLyrics(instant = true) {
 
   if (parsedLyrics.length > 0) {
     parsedLyrics.forEach((item, idx) => {
+      if (item.hiddenEnd) return;
       const p = document.createElement('p');
       p.className = 'lyric-line';
       p.dataset.idx = idx;
@@ -665,11 +686,13 @@ function renderLyrics(instant = true) {
       inlineLyricsEl.appendChild(p);
     });
     syncLyrics(audio.currentTime, true, instant);
+    requestAnimationFrame(updateLyricsEdgeMask);
   } else {
     const p = document.createElement('p');
     p.className = 'lyric-plain';
     p.textContent = track.lyrics;
     inlineLyricsEl.appendChild(p);
+    requestAnimationFrame(updateLyricsEdgeMask);
   }
 }
 
@@ -698,18 +721,22 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
       const currEl = inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
       if (currEl) {
         currEl.classList.add('active');
-        const targetTop = Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET);
+        const maxScroll = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
+        const targetTop = Math.min(maxScroll, Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET));
         lastAutoScrollAt = Date.now();
         if (instant) {
           inlineLyricsEl.scrollTop = targetTop;
           inlineLyricsEl.scrollLeft = 0;
+          updateLyricsEdgeMask();
         } else {
           inlineLyricsEl.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
+          setTimeout(updateLyricsEdgeMask, 320);
         }
       }
     } else if (instant) {
       lastAutoScrollAt = Date.now();
       inlineLyricsEl.scrollTop = 0;
+      updateLyricsEdgeMask();
     }
   }
 }
@@ -1006,6 +1033,10 @@ function updateNavBottomFade(tab) {
 }
 
 function switchTab(tab) {
+  if (tab !== 'search' && document.activeElement === searchInput) {
+    searchInput.blur();
+  }
+  if (tab !== 'search') setKeyboardOpen(false);
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
   document.getElementById(`view-${tab}`).classList.add('active');
@@ -2233,11 +2264,14 @@ function attachLongPressMenu(el, payload, onTap) {
     () => {
       longPressPayload = payload;
       setSheetTitle('track-action-title', payload.title);
-      document.getElementById('opt-long-credits').style.display = payload.showCredits ? 'flex' : 'none';
+      const isArtist = payload.kind === 'artist';
+      document.getElementById('opt-play-next').style.display = isArtist ? 'none' : 'flex';
+      document.getElementById('opt-add-queue').style.display = isArtist ? 'none' : 'flex';
+      document.getElementById('opt-long-credits').style.display = (!isArtist && payload.showCredits) ? 'flex' : 'none';
       const delBtn = document.getElementById('opt-long-delete');
       delBtn.textContent = payload.kind === 'album'
         ? '🗑 Usuń album z biblioteki'
-        : payload.kind === 'artist'
+        : isArtist
           ? '🗑 Usuń wykonawcę z biblioteki'
           : '🗑 Usuń z biblioteki';
       openSheet('sheet-track-actions');
@@ -2491,12 +2525,15 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     const coverHtml = coverSrc
       ? `<img class="album-hero-cover" src="${coverSrc}" alt="">`
       : `<div class="album-hero-cover"></div>`;
+    const playSingleBtnHtml = hidePlayBtn
+      ? ''
+      : '<button class="album-play-btn" data-role="btn-play-single">▶ Odtwórz</button>';
     hero.innerHTML = `
       ${coverHtml}
-      <h2 class="album-hero-title">${track.title}</h2>
+      <h2 class="album-hero-title${hidePlayBtn ? ' clickable' : ''}" data-role="single-hero-title">${track.title}</h2>
       <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="single-hero-artist">${track.artist}</p>
       ${genreHtml}
-      <button class="album-play-btn" data-role="btn-play-single">▶ Odtwórz</button>
+      ${playSingleBtnHtml}
     `;
     contentTarget.appendChild(hero);
 
@@ -2509,12 +2546,16 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         };
       }
 
-      const playSingleBtn = hero.querySelector('[data-role="btn-play-single"]');
-      attachLongPressMenu(
-        playSingleBtn,
-        { title: track.title, items: [track], track, kind: 'track', showCredits: true },
-        () => startQueue([track], 0, true)
-      );
+      const playSingleTarget = hidePlayBtn
+        ? hero.querySelector('[data-role="single-hero-title"]')
+        : hero.querySelector('[data-role="btn-play-single"]');
+      if (playSingleTarget) {
+        attachLongPressMenu(
+          playSingleTarget,
+          { title: track.title, items: [track], track, kind: 'track', showCredits: true },
+          () => startQueue([track], 0, true)
+        );
+      }
     }
 
     const current = getCurrentTrack();
@@ -2582,12 +2623,15 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         ? `<img class="album-hero-cover" data-role="album-hero-cover" src="${coverSrc}" alt="">`
         : `<div class="album-hero-cover" data-role="album-hero-cover"></div>`;
 
+      const playAlbumBtnHtml = hidePlayBtn
+        ? ''
+        : '<button class="album-play-btn" data-role="btn-play-album">▶ Odtwórz</button>';
       hero.innerHTML = `
         ${coverHtml}
-        <h2 class="album-hero-title">${sample.album}</h2>
+        <h2 class="album-hero-title${hidePlayBtn ? ' clickable' : ''}" data-role="album-hero-title">${sample.album}</h2>
         <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="album-hero-artist">${sample.albumArtist}</p>
         ${genreHtml}
-        <button class="album-play-btn" data-role="btn-play-album">▶ Odtwórz</button>
+        ${playAlbumBtnHtml}
       `;
       contentTarget.appendChild(hero);
 
@@ -2607,12 +2651,16 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
           null
         );
 
-        const playAlbumBtn = hero.querySelector('[data-role="btn-play-album"]');
-        attachLongPressMenu(
-          playAlbumBtn,
-          { title: sample.album, items: albumTracks, track: null, kind: 'album', showCredits: false },
-          () => startQueue(albumTracks, 0, true)
-        );
+        const playAlbumTarget = hidePlayBtn
+          ? hero.querySelector('[data-role="album-hero-title"]')
+          : hero.querySelector('[data-role="btn-play-album"]');
+        if (playAlbumTarget) {
+          attachLongPressMenu(
+            playAlbumTarget,
+            { title: sample.album, items: albumTracks, track: null, kind: 'album', showCredits: false },
+            () => startQueue(albumTracks, 0, true)
+          );
+        }
       }
 
       const current = getCurrentTrack();
@@ -2968,7 +3016,7 @@ function renderSearch() {
         ? `<img class="artist-avatar" src="${avatarSrc}" alt="">`
         : `<div class="artist-avatar-placeholder">${initial}</div>`;
       const li = document.createElement('li');
-      li.innerHTML = `${avatarHtml}<div class="item-info"><div class="item-title">${artistName}</div><div class="item-sub">Wykonawca</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
+      li.innerHTML = `${avatarHtml}<div class="item-info"><div class="item-title">${artistName}</div></div><span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>`;
       attachLongPressMenu(
         li,
         { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
@@ -3018,6 +3066,35 @@ function renderSearch() {
   if (!hasAny) {
     searchResults.innerHTML = '<p class="search-empty">Brak wyników.</p>';
   }
+}
+
+function setKeyboardOpen(open) {
+  document.body.classList.toggle('keyboard-open', Boolean(open));
+}
+
+searchInput.addEventListener('focus', () => setKeyboardOpen(true));
+searchInput.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (document.activeElement !== searchInput) {
+      setKeyboardOpen(false);
+    }
+  }, 120);
+});
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    searchInput.blur();
+  }
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    const isFocused = document.activeElement === searchInput;
+    const kbHeight = window.innerHeight - window.visualViewport.height;
+    if (isFocused && kbHeight > 120) {
+      setKeyboardOpen(true);
+    } else if (!isFocused && kbHeight <= 120) {
+      setKeyboardOpen(false);
+    }
+  });
 }
 
 searchInput.addEventListener('input', renderSearch);
@@ -3223,6 +3300,16 @@ if (toggleShowGenreEl) {
   toggleShowGenreEl.onchange = () => {
     showGenre = toggleShowGenreEl.checked;
     localStorage.setItem(STORAGE_SHOW_GENRE_KEY, showGenre ? '1' : '0');
+    renderLibrary();
+  };
+}
+
+const toggleHidePlayBtnEl = document.getElementById('toggle-hide-play-btn');
+if (toggleHidePlayBtnEl) {
+  toggleHidePlayBtnEl.checked = hidePlayBtn;
+  toggleHidePlayBtnEl.onchange = () => {
+    hidePlayBtn = toggleHidePlayBtnEl.checked;
+    localStorage.setItem(STORAGE_HIDE_PLAY_BTN_KEY, hidePlayBtn ? '1' : '0');
     renderLibrary();
   };
 }
