@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v42';
+const APP_VERSION = 'v43';
 const META_VERSION = 42;
 let isBackfillingMeta = false;
 
@@ -443,6 +443,8 @@ function setupScrollAutoHide(panelEl) {
     if (panelEl === inlineLyricsEl) {
       if (panelEl.scrollLeft !== 0) panelEl.scrollLeft = 0;
       updateLyricsEdgeMask();
+    } else if (panelEl === inlineQueueEl) {
+      updateQueueEdgeMask();
     }
     if (!isPanelTouching && Date.now() - lastAutoScrollAt < 650) return;
     hidePlayerControlsTemporarily();
@@ -838,6 +840,16 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
 }
 
 // ================= KOLEJKA (W MIEJSCU) =================
+let queueSnapTop = 0;
+
+function updateQueueEdgeMask() {
+  if (!inlineQueueEl) return;
+  const st = inlineQueueEl.scrollTop;
+  const atVeryTop = st <= 4;
+  const atQueueHeader = queueSnapTop > 0 && Math.abs(st - queueSnapTop) <= 6;
+  inlineQueueEl.classList.toggle('at-top', atVeryTop || atQueueHeader);
+}
+
 function renderInlineQueue() {
   inlineQueueEl.innerHTML = '';
   const current = getCurrentTrack();
@@ -922,16 +934,19 @@ function renderInlineQueue() {
   if (previous.length > 0) {
     const snapToQueue = () => {
       lastAutoScrollAt = Date.now();
-      // Ustaw dokładnie na nagłówku "Kolejka", żeby sekcja "Poprzednie" i linia były schowane nad górną krawędzią
-      inlineQueueEl.scrollTop = Math.max(0, topRow.offsetTop - 4);
+      queueSnapTop = Math.max(0, topRow.offsetTop - 2);
+      inlineQueueEl.scrollTop = queueSnapTop;
+      updateQueueEdgeMask();
     };
     requestAnimationFrame(() => {
       snapToQueue();
       setTimeout(snapToQueue, 60);
     });
   } else {
+    queueSnapTop = 0;
     lastAutoScrollAt = Date.now();
     inlineQueueEl.scrollTop = 0;
+    updateQueueEdgeMask();
   }
 }
 
@@ -1997,7 +2012,7 @@ function openAlbumCoverPicker(albumName, albumTracks) {
   galleryBtn.style.background = 'rgba(255,255,255,0.06)';
   galleryBtn.style.borderRadius = '12px';
   galleryBtn.style.borderBottom = 'none';
-  galleryBtn.innerHTML = '<span>🖼 Wybierz z galerii</span><span>›</span>';
+  galleryBtn.innerHTML = '<span class="btn-icon-label"><i class="sheet-icon icon-mask icon-gallery" aria-hidden="true"></i>Wybierz z galerii</span><span>›</span>';
   bindTouchHighlight(galleryBtn);
   galleryBtn.onclick = () => {
     closeSheet('sheet-album-cover');
@@ -2711,7 +2726,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         ${separateEpsInLibrary ? `
         <li data-go="eps">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>
-          EP-ki <span class="chevron">›</span>
+          Minialbumy <span class="chevron">›</span>
         </li>` : ''}
         <li data-go="songs">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
@@ -2836,13 +2851,13 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     contentTarget.appendChild(footer);
   } else if (state.screen === 'eps') {
     clearMesh();
-    titleTarget.textContent = 'EP-ki';
+    titleTarget.textContent = 'Minialbumy';
     const epPool = tracks.filter(t => !isTrackSingle(t) && isTrackEP(t));
     const hasEps = renderAlbumList(epPool, contentTarget, null, interactive ? (albumName) => {
       pushLibState({ screen: 'albums', filter: albumName, fromArtist: null, fromEps: true });
     } : () => {});
     if (!hasEps) {
-      contentTarget.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak EP-ek.</p>';
+      contentTarget.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak minialbumów.</p>';
     }
   } else if (state.screen === 'albums') {
     if (!state.filter) {
