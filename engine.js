@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v45';
+const APP_VERSION = 'v46';
 const META_VERSION = 45;
 let isBackfillingMeta = false;
 
@@ -541,7 +541,24 @@ function updateMeshGradientFromCover(coverUrl, targetEl = playerBg) {
 // ================= TRYB ODTWARZACZA (OKŁADKA / TEKST / KOLEJKA + NOWA ANIMACJA) =================
 let modeAnimTimer = null;
 
+const SVG_TRASH_ICON = '<svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+
+function hasTrackLyrics(track) {
+  return Boolean(track && track.lyrics && String(track.lyrics).trim().length > 0);
+}
+
+function updateLyricsButtonState() {
+  if (!btnLyrics) return;
+  const canShow = hasTrackLyrics(getCurrentTrack());
+  btnLyrics.disabled = !canShow;
+  btnLyrics.classList.toggle('disabled', !canShow);
+  if (!canShow && playerMode === 'lyrics') {
+    setPlayerMode('cover');
+  }
+}
+
 function setPlayerMode(mode) {
+  if (mode === 'lyrics' && !hasTrackLyrics(getCurrentTrack())) return;
   const nextMode = (playerMode === mode) ? 'cover' : mode;
   if (nextMode === playerMode) return;
 
@@ -1810,6 +1827,7 @@ function resetPlayerToEmpty() {
   timeCurrentEl.textContent = '0:00';
   timeRemainingEl.textContent = '-0:00';
   btnPlay.innerHTML = SVG_PLAY;
+  updateLyricsButtonState();
   if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
 }
@@ -1888,6 +1906,7 @@ async function deleteTracksByIds(ids, toastMsg = 'Usunięto z biblioteki') {
     }
   }
 
+  updateLyricsButtonState();
   if (playerMode === 'queue') renderInlineQueue();
   if (playerMode === 'lyrics') renderLyrics(true);
   showToast(toastMsg);
@@ -2107,6 +2126,7 @@ function restorePlaybackState() {
     audio.load();
     preloadNextTrack();
     btnPlay.innerHTML = SVG_PLAY;
+    updateLyricsButtonState();
   } catch (_) {}
 }
 
@@ -2322,6 +2342,7 @@ function updateUIForCurrentTrack(track, openPlayer = false) {
   savePlaybackState();
   updateMediaSession(track);
   renderLibrary();
+  updateLyricsButtonState();
   if (playerMode === 'lyrics') renderLyrics(true);
   if (playerMode === 'queue') renderInlineQueue();
   if (openPlayer) switchTab('player');
@@ -2645,11 +2666,12 @@ function attachLongPressMenu(el, payload, onTap) {
       document.getElementById('opt-add-queue').style.display = isArtist ? 'none' : 'flex';
       document.getElementById('opt-long-credits').style.display = (!isArtist && payload.showCredits) ? 'flex' : 'none';
       const delBtn = document.getElementById('opt-long-delete');
-      delBtn.textContent = payload.kind === 'album'
-        ? '🗑 Usuń album z biblioteki'
+      const delLabel = payload.kind === 'album'
+        ? 'Usuń album z biblioteki'
         : isArtist
-          ? '🗑 Usuń wykonawcę z biblioteki'
-          : '🗑 Usuń z biblioteki';
+          ? 'Usuń wykonawcę z biblioteki'
+          : 'Usuń z biblioteki';
+      delBtn.innerHTML = `${SVG_TRASH_ICON}${delLabel}`;
       openSheet('sheet-track-actions');
     },
     onTap
@@ -3903,6 +3925,7 @@ function updateTitleMarquee() {
 window.addEventListener('resize', updateTitleMarquee);
 
 // Start
+updateLyricsButtonState();
 updateTitleMarquee();
 updateNavBottomFade('player');
 loadAlbumCoversMap();
