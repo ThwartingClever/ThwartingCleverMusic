@@ -110,6 +110,43 @@
             <span class="ios-slider"></span>
           </label>
         </div>
+        <div class="manage-info-row manage-sub-row">
+          <span>Wyświetl EP-ki osobno</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="toggle-separate-eps">
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="manage-section">
+      <div class="manage-section-title">Nazewnictwo w profilu wykonawcy</div>
+      <div class="manage-card">
+        <div class="manage-info-row">
+          <span>Albumy</span>
+          <div class="seg-control" data-label-type="album">
+            <button type="button" class="seg-btn" data-val="Albumy">Albumy</button>
+            <button type="button" class="seg-btn" data-val="LP">LP</button>
+            <button type="button" class="seg-btn" data-val="12&quot;">12"</button>
+          </div>
+        </div>
+        <div class="manage-info-row manage-sub-row">
+          <span>Minialbumy</span>
+          <div class="seg-control" data-label-type="ep">
+            <button type="button" class="seg-btn" data-val="Minialbumy">Minialbumy</button>
+            <button type="button" class="seg-btn" data-val="EP">EP</button>
+            <button type="button" class="seg-btn" data-val="10&quot;">10"</button>
+          </div>
+        </div>
+        <div class="manage-info-row manage-sub-row">
+          <span>Single</span>
+          <div class="seg-control" data-label-type="single">
+            <button type="button" class="seg-btn" data-val="Single">Single</button>
+            <button type="button" class="seg-btn" data-val="SP">SP</button>
+            <button type="button" class="seg-btn" data-val="7''">7''</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -118,7 +155,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v41</span>
+          <span class="manage-info-val" id="app-version-label">v42</span>
         </div>
       </div>
     </div>
@@ -182,9 +219,11 @@
 
         <div class="player-transport">
           <button class="ctrl-btn" id="btn-prev" aria-label="Poprzedni">
-            <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/>
-              <path d="M3 20V4"/>
+            <svg xmlns="http://www.w3.org/2000/svg" width="38" height="34" viewBox="0 0 34 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <g transform="translate(17 0) scale(-1 1) translate(-17 0)">
+                <path d="M4 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 4 17.75z"/>
+                <path d="M17 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 17 17.75z"/>
+              </g>
             </svg>
           </button>
           <button class="ctrl-btn" id="btn-play" aria-label="Odtwarzaj / Pauza">
@@ -193,9 +232,9 @@
             </svg>
           </button>
           <button class="ctrl-btn" id="btn-next" aria-label="Następny">
-            <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 4v16"/>
-              <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>
+            <svg xmlns="http://www.w3.org/2000/svg" width="38" height="34" viewBox="0 0 34 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 4 17.75z"/>
+              <path d="M17 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 17 17.75z"/>
             </svg>
           </button>
         </div>
