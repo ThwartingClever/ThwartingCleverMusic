@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v38';
+const APP_VERSION = 'v39';
 const META_VERSION = 35;
 let isBackfillingMeta = false;
 
@@ -548,55 +548,87 @@ function parseLRC(rawText) {
   return result;
 }
 
-function balanceLyricLine(text) {
-  const clean = String(text || '').trim().replace(/\s+/g, ' ');
-  if (clean.length <= 26) return clean;
-  const words = clean.split(' ');
-  if (words.length < 4) return clean;
+let lyricMeasureCtx = null;
+function measureLyricWidth(str) {
+  if (!lyricMeasureCtx) {
+    const c = document.createElement('canvas');
+    lyricMeasureCtx = c.getContext('2d');
+  }
+  lyricMeasureCtx.font = '700 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+  return lyricMeasureCtx.measureText(str).width;
+}
 
-  // Szukaj naturalnego miejsca podziału (przecinek, średnik, spójnik) bliżej środka wersu
-  const totalLen = clean.length;
-  const targetPos = totalLen * 0.52;
-  let bestSplitIdx = -1;
+function getLyricMaxWidth() {
+  const w = inlineLyricsEl ? inlineLyricsEl.clientWidth : 0;
+  return (w > 140 ? w - 18 : 318);
+}
+
+function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth()) {
+  const clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return clean;
+  if (measureLyricWidth(clean) <= maxWidthPx) return clean;
+
+  const words = clean.split(' ');
+  if (words.length < 3) return clean;
+
+  // Szukaj podziału na 2 linijki, gdzie:
+  // - obie mieszczą się w szerokości ekranu,
+  // - pierwsza linijka jest dłuższa niż druga (cel ~60% szerokości),
+  // - na drugiej linijce zostają co najmniej 2 słowa (brak samotnego słowa na końcu).
+  let bestIdx = -1;
   let bestScore = Infinity;
 
-  let accLen = 0;
-  const connectors = new Set(['and', 'or', 'but', 'so', 'cause', 'with', 'in', 'on', 'to', 'for', 'at', 'by', 'of', 'a', 'an', 'the', 'i', 'w', 'i', 'na', 'do', 'z', 'o']);
+  for (let i = 1; i < words.length; i++) {
+    const rightCount = words.length - i;
+    if (rightCount < 2) continue;
 
-  for (let i = 1; i < words.length - 1; i++) {
-    accLen += words[i - 1].length + 1;
-    const rightWordsCount = words.length - i;
-    const rightLen = clean.length - accLen;
-    // Unikaj zostawiania 1 krótkiego słowa na końcu
-    if (rightWordsCount === 1 && words[i].length <= 6) continue;
-    if (rightLen < 7 || accLen < 7) continue;
+    const left = words.slice(0, i).join(' ');
+    const right = words.slice(i).join(' ');
+    const wLeft = measureLyricWidth(left);
+    const wRight = measureLyricWidth(right);
 
+    if (wLeft > maxWidthPx || wRight > maxWidthPx) continue;
+
+    const ratio = wLeft / (wLeft + wRight);
+    let score = Math.abs(ratio - 0.61) * 100;
+
+    // Pierwsza linijka ma być dłuższa od drugiej
+    if (wLeft < wRight) {
+      score += 55 + ((wRight - wLeft) / maxWidthPx) * 40;
+    }
+
+    // Delikatna premia za przecinek/średnik tylko wtedy, gdy pierwsza linijka nadal jest dłuższa
     const prevWord = words[i - 1];
-    const hasPunct = /[,;—–-]$/.test(prevWord);
-    const isConnector = connectors.has(words[i].toLowerCase());
-    let score = Math.abs(accLen - targetPos);
-    if (hasPunct) score -= 18;
-    if (isConnector) score -= 8;
+    if (/[,;—–-]$/.test(prevWord) && wLeft >= wRight) {
+      score -= 10;
+    }
 
     if (score < bestScore) {
       bestScore = score;
-      bestSplitIdx = i;
+      bestIdx = i;
     }
   }
 
-  if (bestSplitIdx > 0) {
-    return `${words.slice(0, bestSplitIdx).join(' ')}\n${words.slice(bestSplitIdx).join(' ')}`;
+  if (bestIdx > 0) {
+    return `${words.slice(0, bestIdx).join(' ')}\n${words.slice(bestIdx).join(' ')}`;
   }
 
-  // Jeśli podział na 2 części nie zadziałał, cofnij o 1 słowo z końca, by nie zostawić sierotki
-  const lastWord = words[words.length - 1];
-  if (words.length >= 4 && lastWord.length <= 6) {
-    const cut = words.length - 2;
-    if (cut >= 2) {
-      return `${words.slice(0, cut).join(' ')}\n${words.slice(cut).join(' ')}`;
+  // Dla bardzo długich wersów (3+ linijki): utnij pierwszą linijkę na maxWidthPx (zostawiając >= 2 słowa na resztę) i zbalansuj resztę
+  let cut = 1;
+  for (let i = 1; i < words.length - 1; i++) {
+    const cand = words.slice(0, i + 1).join(' ');
+    if (measureLyricWidth(cand) <= maxWidthPx) {
+      cut = i + 1;
+    } else {
+      break;
     }
   }
-  return clean;
+  if (cut >= words.length - 1 && words.length >= 3) {
+    cut = words.length - 2;
+  }
+  const firstLine = words.slice(0, cut).join(' ');
+  const rest = words.slice(cut).join(' ');
+  return `${firstLine}\n${balanceLyricLine(rest, maxWidthPx)}`;
 }
 
 function renderLyrics(instant = true) {
@@ -782,25 +814,119 @@ const finishDragging = () => {
 seekTouch.addEventListener('pointerup', finishDragging);
 seekTouch.addEventListener('pointercancel', finishDragging);
 
-// ================= PANELE WYSUWANE + BLOKADA TŁA I GEST ZAMYKANIA =================
-function openSheet(id) {
-  document.getElementById(id).classList.add('open');
-  document.body.classList.add('modal-open');
-}
-function closeSheet(id) {
-  document.getElementById(id).classList.remove('open');
-  document.querySelectorAll('.sheet-menu li.touch-active').forEach(li => li.classList.remove('touch-active'));
-  if (!document.querySelector('.sheet-backdrop.open')) {
-    document.body.classList.remove('modal-open');
+// ================= PANELE WYSUWANE + BLOKADA TŁA I PŁYNNY GEST ZAMYKANIA =================
+let sheetTitleMeasureCtx = null;
+
+function fitEllipsisNoTrailingSpace(el) {
+  if (!el) return;
+  const full = el.dataset.fullText !== undefined ? el.dataset.fullText : el.textContent;
+  el.dataset.fullText = full;
+  el.textContent = full;
+
+  const maxW = el.clientWidth;
+  if (!maxW || el.scrollWidth <= maxW) return;
+
+  if (!sheetTitleMeasureCtx) {
+    const c = document.createElement('canvas');
+    sheetTitleMeasureCtx = c.getContext('2d');
   }
+  const cs = window.getComputedStyle(el);
+  sheetTitleMeasureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+
+  let lo = 1;
+  let hi = full.length;
+  let best = '';
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const trimmed = full.slice(0, mid).trimEnd();
+    if (!trimmed) {
+      lo = mid + 1;
+      continue;
+    }
+    const candidate = `${trimmed}…`;
+    if (sheetTitleMeasureCtx.measureText(candidate).width <= maxW) {
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (best) el.textContent = best;
 }
 
-document.querySelectorAll('.sheet-close').forEach(btn => {
-  btn.onclick = () => closeSheet(btn.dataset.close);
-});
+function setSheetTitle(elId, text) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.dataset.fullText = text;
+  el.textContent = text;
+}
+
+function openSheet(id) {
+  const bg = document.getElementById(id);
+  if (!bg) return;
+  const sheet = bg.querySelector('.sheet');
+  if (bg._closeTimer) {
+    clearTimeout(bg._closeTimer);
+    bg._closeTimer = null;
+  }
+  bg.style.transition = '';
+  bg.style.opacity = '';
+  if (sheet) {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+  }
+  bg.classList.add('open');
+  document.body.classList.add('modal-open');
+
+  const h3 = bg.querySelector('.sheet-header h3');
+  if (h3) {
+    h3.dataset.fullText = h3.dataset.fullText || h3.textContent;
+    fitEllipsisNoTrailingSpace(h3);
+  }
+
+  requestAnimationFrame(() => {
+    void bg.offsetWidth;
+    bg.classList.add('visible');
+    if (h3) fitEllipsisNoTrailingSpace(h3);
+  });
+}
+
+function closeSheet(id) {
+  const bg = document.getElementById(id);
+  if (!bg || !bg.classList.contains('open')) return;
+  const sheet = bg.querySelector('.sheet');
+  if (bg._closeTimer) clearTimeout(bg._closeTimer);
+
+  bg.style.transition = 'opacity 0.24s ease';
+  bg.style.opacity = '0';
+  if (sheet) {
+    sheet.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+    sheet.style.transform = 'translate3d(0, 100%, 0)';
+  }
+  bg.classList.remove('visible');
+  document.querySelectorAll('.sheet-menu li.touch-active').forEach(li => li.classList.remove('touch-active'));
+
+  bg._closeTimer = setTimeout(() => {
+    bg._closeTimer = null;
+    bg.classList.remove('open');
+    bg.style.transition = '';
+    bg.style.opacity = '';
+    if (sheet) {
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+    }
+    if (!document.querySelector('.sheet-backdrop.open')) {
+      document.body.classList.remove('modal-open');
+    }
+  }, 245);
+}
 
 document.querySelectorAll('.sheet-backdrop').forEach(bg => {
+  const sheet = bg.querySelector('.sheet');
   let startY = 0;
+  let startTime = 0;
+  let lastDy = 0;
+  let dragging = false;
   let startedOnBackdrop = false;
 
   bg.onclick = (e) => {
@@ -808,21 +934,69 @@ document.querySelectorAll('.sheet-backdrop').forEach(bg => {
   };
 
   bg.addEventListener('touchstart', (e) => {
+    if (!bg.classList.contains('open') || e.touches.length !== 1) return;
     startY = e.touches[0].clientY;
+    startTime = Date.now();
+    lastDy = 0;
+    dragging = false;
     startedOnBackdrop = (e.target === bg);
   }, { passive: true });
 
   bg.addEventListener('touchmove', (e) => {
+    if (!bg.classList.contains('open') || !sheet) return;
     const dy = e.touches[0].clientY - startY;
-    const sheet = bg.querySelector('.sheet');
-    if (startedOnBackdrop) {
-      e.preventDefault();
-      if (Math.abs(dy) > 28) closeSheet(bg.id);
-    } else if (sheet && sheet.scrollTop <= 0 && dy > 45) {
-      e.preventDefault();
-      closeSheet(bg.id);
+
+    if (!dragging) {
+      if (dy > 8 && (startedOnBackdrop || sheet.scrollTop <= 0)) {
+        dragging = true;
+        sheet.style.transition = 'none';
+        bg.style.transition = 'none';
+      } else if (startedOnBackdrop) {
+        e.preventDefault();
+        return;
+      } else {
+        return;
+      }
     }
+
+    e.preventDefault();
+    const clampedDy = Math.max(0, dy);
+    lastDy = clampedDy;
+    const sheetH = Math.max(200, sheet.offsetHeight || 320);
+    const progress = Math.min(1, clampedDy / sheetH);
+
+    sheet.style.transform = `translate3d(0, ${clampedDy}px, 0)`;
+    bg.style.opacity = String(Math.max(0, 1 - progress * 0.85));
   }, { passive: false });
+
+  const endDrag = () => {
+    if (!dragging || !sheet) return;
+    dragging = false;
+    const sheetH = Math.max(200, sheet.offsetHeight || 320);
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = lastDy / elapsed;
+    const shouldClose = (lastDy > sheetH * 0.28) || (lastDy > 42 && velocity > 0.45);
+
+    if (shouldClose) {
+      closeSheet(bg.id);
+    } else {
+      sheet.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+      bg.style.transition = 'opacity 0.24s ease';
+      sheet.style.transform = 'translate3d(0, 0, 0)';
+      bg.style.opacity = '1';
+      setTimeout(() => {
+        if (bg.classList.contains('visible')) {
+          sheet.style.transition = '';
+          sheet.style.transform = '';
+          bg.style.transition = '';
+          bg.style.opacity = '';
+        }
+      }, 245);
+    }
+  };
+
+  bg.addEventListener('touchend', endDrag, { passive: true });
+  bg.addEventListener('touchcancel', endDrag, { passive: true });
 });
 
 // ================= NAWIGACJA ZAKŁADEK =================
@@ -1968,7 +2142,7 @@ function getArtistAvatarTrack(artistTracks) {
 function openCurrentTrackMoreSheet() {
   const track = getCurrentTrack();
   if (!track) return;
-  document.getElementById('more-sheet-title').textContent = track.title;
+  setSheetTitle('more-sheet-title', track.title);
   openSheet('sheet-more');
 }
 
@@ -2058,7 +2232,7 @@ function attachLongPressMenu(el, payload, onTap) {
     el,
     () => {
       longPressPayload = payload;
-      document.getElementById('track-action-title').textContent = payload.title;
+      setSheetTitle('track-action-title', payload.title);
       document.getElementById('opt-long-credits').style.display = payload.showCredits ? 'flex' : 'none';
       const delBtn = document.getElementById('opt-long-delete');
       delBtn.textContent = payload.kind === 'album'
@@ -2548,7 +2722,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
           heroAvatarEl,
           () => {
             activeArtistForPhoto = artistName;
-            document.getElementById('artist-photo-sheet-title').textContent = artistName;
+            setSheetTitle('artist-photo-sheet-title', artistName);
             document.getElementById('opt-artist-reset').style.display = artistPhotoUrls.has(artistName) ? 'flex' : 'none';
             openSheet('sheet-artist-photo');
           },
@@ -3071,19 +3245,35 @@ if (playerMetaRowEl) {
 }
 
 
+let marqueePauseTimer = null;
+let marqueeMoveTimer = null;
+let marqueeRunId = 0;
+
+function stopTitleMarquee() {
+  marqueeRunId++;
+  if (marqueePauseTimer) { clearTimeout(marqueePauseTimer); marqueePauseTimer = null; }
+  if (marqueeMoveTimer) { clearTimeout(marqueeMoveTimer); marqueeMoveTimer = null; }
+  const wrap = document.getElementById('title-marquee-wrap');
+  const trackEl = document.getElementById('title-marquee-track');
+  if (wrap) wrap.classList.remove('is-overflowing', 'is-moving', 'is-scrolling');
+  if (trackEl) {
+    trackEl.style.transition = 'none';
+    trackEl.style.transform = 'translate3d(0, 0, 0)';
+    const oldDup = trackEl.querySelector('.marquee-dup');
+    if (oldDup) oldDup.remove();
+  }
+}
+
 function updateTitleMarquee() {
   const wrap = document.getElementById('title-marquee-wrap');
   const trackEl = document.getElementById('title-marquee-track');
   if (!wrap || !trackEl || !titleEl) return;
 
-  // Wyczyść ewentualną kopię
-  const oldDup = trackEl.querySelector('.marquee-dup');
-  if (oldDup) oldDup.remove();
-  wrap.classList.remove('is-overflowing', 'is-scrolling');
-  trackEl.style.removeProperty('--marquee-shift');
-  trackEl.style.removeProperty('--marquee-duration');
+  stopTitleMarquee();
+  const runId = marqueeRunId;
 
   requestAnimationFrame(() => {
+    if (runId !== marqueeRunId) return;
     const wrapWidth = wrap.clientWidth;
     const textWidth = titleEl.scrollWidth;
     if (wrapWidth > 0 && textWidth > wrapWidth + 2) {
@@ -3094,16 +3284,31 @@ function updateTitleMarquee() {
       trackEl.appendChild(dup);
 
       const shift = textWidth + gap;
-      const durationSec = Math.max(7, Math.min(18, shift / 34));
-      trackEl.style.setProperty('--marquee-shift', `${shift}px`);
-      trackEl.style.setProperty('--marquee-duration', `${durationSec.toFixed(2)}s`);
-      wrap.classList.add('is-overflowing');
+      const durationMs = Math.round(Math.max(5500, Math.min(16000, (shift / 36) * 1000)));
+      wrap.classList.add('is-overflowing'); // Prawy gradient, lewa krawędź w 100% ostra
 
-      setTimeout(() => {
-        if (wrap.classList.contains('is-overflowing')) {
-          wrap.classList.add('is-scrolling');
-        }
-      }, 900);
+      const runCycle = () => {
+        if (runId !== marqueeRunId) return;
+        trackEl.style.transition = 'none';
+        trackEl.style.transform = 'translate3d(0, 0, 0)';
+        wrap.classList.remove('is-moving');
+
+        // Pauza na starcie — lewa krawędź ostra i równa z wykonawcą
+        marqueePauseTimer = setTimeout(() => {
+          if (runId !== marqueeRunId) return;
+          void trackEl.offsetWidth;
+          wrap.classList.add('is-moving'); // Lewy gradient pojawia się dopiero przy ruchu
+          trackEl.style.transition = `transform ${durationMs}ms linear`;
+          trackEl.style.transform = `translate3d(-${shift}px, 0, 0)`;
+
+          marqueeMoveTimer = setTimeout(() => {
+            if (runId !== marqueeRunId) return;
+            runCycle();
+          }, durationMs + 40);
+        }, 1800);
+      };
+
+      runCycle();
     }
   });
 }
