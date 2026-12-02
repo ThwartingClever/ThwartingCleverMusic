@@ -1906,3 +1906,90 @@ body.keyboard-open #view-search {
   opacity: 0.82;
   transform: scale(0.98);
 }
+
+
+/* ================= v41 STYLE UPDATES ================= */
+/* 1) Playing equalizer wave animation in place of track number */
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 16px;
+  height: 14px;
+  vertical-align: middle;
+}
+.eq-bars span {
+  display: block;
+  width: 3px;
+  height: 4px;
+  border-radius: 1.5px;
+  background: #fa2d48;
+  animation: eqWave 0.9s ease-in-out infinite;
+  transform-origin: bottom;
+}
+.eq-bars span:nth-child(1) {
+  animation-delay: 0s;
+  height: 7px;
+}
+.eq-bars span:nth-child(2) {
+  animation-delay: 0.22s;
+  height: 13px;
+}
+.eq-bars span:nth-child(3) {
+  animation-delay: 0.44s;
+  height: 9px;
+}
+.eq-bars.paused span {
+  animation-play-state: paused;
+  height: 4px !important;
+  opacity: 0.7;
+}
+@keyframes eqWave {
+  0%, 100% { height: 4px; }
+  50% { height: 14px; }
+}
+
+/* 2) EP-ki grid on artist page — cover square 2x smaller than album grid */
+.album-grid.ep-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.album-grid.ep-grid .album-grid-cover {
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+.album-grid.ep-grid .album-grid-title {
+  font-size: 13px;
+}
+.album-grid.ep-grid .album-grid-sub {
+  font-size: 11px;
+}
+
+/* 3) Queue previous tracks section above "Kolejka" */
+.queue-prev-section {
+  margin-bottom: 18px;
+  padding-bottom: 10px;
+  position: relative;
+}
+.queue-prev-section::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 8%, rgba(255, 255, 255, 0.16) 92%, transparent 100%);
+}
+.queue-prev-heading {
+  margin: 4px 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.queue-prev-section .item-list li {
+  opacity: 0.62;
+}
