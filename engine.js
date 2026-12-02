@@ -1,7 +1,7 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v41';
-const META_VERSION = 41;
+const APP_VERSION = 'v42';
+const META_VERSION = 42;
 let isBackfillingMeta = false;
 
 const audio = document.getElementById('audio-player');
@@ -64,10 +64,32 @@ const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
 const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
 const STORAGE_SHOW_GENRE_KEY = 'showGenre_v1';
 const STORAGE_HIDE_PLAY_BTN_KEY = 'hidePlayBtn_v1';
+const STORAGE_SEPARATE_EPS_KEY = 'separateEps_v1';
+const STORAGE_LABEL_ALBUM_KEY = 'artistLabelAlbum_v1';
+const STORAGE_LABEL_EP_KEY = 'artistLabelEp_v1';
+const STORAGE_LABEL_SINGLE_KEY = 'artistLabelSingle_v1';
 let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
 let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
 let showGenre = localStorage.getItem(STORAGE_SHOW_GENRE_KEY) !== '0';
 let hidePlayBtn = localStorage.getItem(STORAGE_HIDE_PLAY_BTN_KEY) === '1';
+let separateEpsInLibrary = localStorage.getItem(STORAGE_SEPARATE_EPS_KEY) === '1';
+let artistLabelAlbum = localStorage.getItem(STORAGE_LABEL_ALBUM_KEY) || 'Albumy';
+let artistLabelEp = localStorage.getItem(STORAGE_LABEL_EP_KEY) || 'Minialbumy';
+let artistLabelSingle = localStorage.getItem(STORAGE_LABEL_SINGLE_KEY) || 'Single';
+
+const ARTIST_ALIAS_MAP = {
+  'juicethekidd': 'Juice WRLD',
+  'travi$ scott': 'Travis Scott',
+  'ye': 'Kanye West',
+  'kevin parker': 'Tame Impala'
+};
+
+function resolveArtistAlias(name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return '';
+  const key = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  return ARTIST_ALIAS_MAP[key] || trimmed;
+}
 
 function normalizePersonName(name) {
   return String(name || '')
@@ -93,14 +115,25 @@ function getFormattedProducers(track) {
   if (producers.length === 0) return '';
 
   if (hideSelfProducer) {
-    const artistNames = new Set([
+    const rawArtistList = [
       ...splitNameList(track.artist),
       ...splitNameList(track.albumArtist),
       String(track.artist || '').trim(),
       String(track.albumArtist || '').trim()
-    ].map(normalizePersonName).filter(Boolean));
+    ];
+    const artistNames = new Set();
+    rawArtistList.forEach(n => {
+      const norm = normalizePersonName(n);
+      if (norm) artistNames.add(norm);
+      const canon = normalizePersonName(resolveArtistAlias(n));
+      if (canon) artistNames.add(canon);
+    });
 
-    producers = producers.filter(p => !artistNames.has(normalizePersonName(p)));
+    producers = producers.filter(p => {
+      const pNorm = normalizePersonName(p);
+      const pCanon = normalizePersonName(resolveArtistAlias(p));
+      return !artistNames.has(pNorm) && !artistNames.has(pCanon);
+    });
   }
 
   // Usuń duplikaty zachowując kolejność
@@ -887,9 +920,14 @@ function renderInlineQueue() {
   }
 
   if (previous.length > 0) {
-    requestAnimationFrame(() => {
+    const snapToQueue = () => {
       lastAutoScrollAt = Date.now();
-      inlineQueueEl.scrollTop = Math.max(0, topRow.offsetTop - 18);
+      // Ustaw dokładnie na nagłówku "Kolejka", żeby sekcja "Poprzednie" i linia były schowane nad górną krawędzią
+      inlineQueueEl.scrollTop = Math.max(0, topRow.offsetTop - 4);
+    };
+    requestAnimationFrame(() => {
+      snapToQueue();
+      setTimeout(snapToQueue, 60);
     });
   } else {
     lastAutoScrollAt = Date.now();
@@ -1349,6 +1387,57 @@ function readAudioDuration(blob) {
   });
 }
 
+
+async function readMp4ReleaseType(blob) {
+  if (!blob || typeof blob.arrayBuffer !== 'function') return '';
+  try {
+    // Sprawdź czy plik ma nagłówek MP4/M4A ('ftyp')
+    const headBuf = await blob.slice(0, 12).arrayBuffer();
+    const headBytes = new Uint8Array(headBuf);
+    if (headBytes.length < 12) return '';
+    const ftyp = String.fromCharCode(headBytes[4], headBytes[5], headBytes[6], headBytes[7]);
+    if (ftyp !== 'ftyp') return '';
+
+    // Przeszukaj bajty pliku pod kątem atomów '----' z nazwą RELEASETYPE / MusicBrainz Album Type
+    const fullBuf = await blob.arrayBuffer();
+    const bytes = new Uint8Array(fullBuf);
+    const dv = new DataView(fullBuf);
+    const dec = new TextDecoder('utf-8');
+
+    const len = bytes.length;
+    for (let i = 4; i < len - 16; i++) {
+      // Szukaj sygnatury '----' (0x2D 0x2D 0x2D 0x2D)
+      if (bytes[i] === 0x2d && bytes[i + 1] === 0x2d && bytes[i + 2] === 0x2d && bytes[i + 3] === 0x2d) {
+        const atomSize = dv.getUint32(i - 4, false);
+        if (atomSize < 24 || atomSize > 2048 || i - 4 + atomSize > len) continue;
+        const atomEnd = i - 4 + atomSize;
+        let pos = i + 4;
+        let nameStr = '';
+        let dataStr = '';
+
+        while (pos + 8 <= atomEnd) {
+          const subSize = dv.getUint32(pos, false);
+          if (subSize < 8 || pos + subSize > atomEnd) break;
+          const subType = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+          if (subType === 'name' && subSize > 12) {
+            nameStr = dec.decode(bytes.subarray(pos + 12, pos + subSize)).trim();
+          } else if (subType === 'data' && subSize > 16) {
+            dataStr = dec.decode(bytes.subarray(pos + 16, pos + subSize)).trim();
+          }
+          pos += subSize;
+        }
+
+        const nLow = nameStr.toLowerCase();
+        if (nLow === 'releasetype' || nLow === 'release type' || nLow === 'musicbrainz album type') {
+          const norm = normalizeReleaseType(dataStr);
+          if (norm) return norm;
+        }
+      }
+    }
+  } catch (_) {}
+  return '';
+}
+
 function readTags(file) {
   const fallbackName = (file.name || 'Bez tytułu').replace(/\.[^/.]+$/, '');
   return new Promise((resolve) => {
@@ -1388,7 +1477,7 @@ function readTags(file) {
           t.composer ||
           '';
         const genre = decodeGenre(t);
-        const releaseType = decodeReleaseType(t);
+        let releaseType = decodeReleaseType(t);
         const year = decodeYear(t);
         const releaseDate = decodeReleaseDate(t);
         const lyrics = extractLyricsFromTags(t);
@@ -1401,13 +1490,13 @@ function readTags(file) {
           if (parts[1]) trackTotal = parseInt(parts[1], 10) || null;
         }
 
-        resolve({
+        const finishResolve = (finalReleaseType) => resolve({
           title: t.title || fallbackName,
           artist,
-          albumArtist,
+          albumArtist: resolveArtistAlias(albumArtist),
           album: t.album || 'Bez albumu',
           genre,
-          releaseType,
+          releaseType: finalReleaseType,
           year,
           releaseDate,
           composer: String(composer).trim(),
@@ -1416,6 +1505,12 @@ function readTags(file) {
           trackTotal,
           cover: coverBlob
         });
+
+        if (releaseType) {
+          finishResolve(releaseType);
+        } else {
+          readMp4ReleaseType(file).then(mp4Type => finishResolve(mp4Type || ''));
+        }
       },
       onError: () => resolve({
         title: fallbackName,
@@ -1692,7 +1787,7 @@ async function loadTrackList() {
           id: v.id,
           title: v.title || v.name || 'Bez tytułu',
           artist,
-          albumArtist: v.albumArtist || artist,
+          albumArtist: resolveArtistAlias(v.albumArtist || artist),
           album: v.album || 'Bez albumu',
           genre: v.genre || '',
           releaseType: v.releaseType || '',
@@ -2552,6 +2647,9 @@ function getPreviousLibState(state) {
   if (state.screen === 'albums' && state.fromArtist) {
     return { screen: 'artists', filter: state.fromArtist, fromArtist: null };
   }
+  if (state.screen === 'albums' && state.fromEps) {
+    return { screen: 'eps', filter: null, fromArtist: null };
+  }
   if (state.filter) {
     return { screen: state.screen, filter: null, fromArtist: null };
   }
@@ -2610,6 +2708,11 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
           Albumy <span class="chevron">›</span>
         </li>
+        ${separateEpsInLibrary ? `
+        <li data-go="eps">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>
+          EP-ki <span class="chevron">›</span>
+        </li>` : ''}
         <li data-go="songs">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
           Single <span class="chevron">›</span>
@@ -2731,11 +2834,22 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
     `;
     contentTarget.appendChild(footer);
+  } else if (state.screen === 'eps') {
+    clearMesh();
+    titleTarget.textContent = 'EP-ki';
+    const epPool = tracks.filter(t => !isTrackSingle(t) && isTrackEP(t));
+    const hasEps = renderAlbumList(epPool, contentTarget, null, interactive ? (albumName) => {
+      pushLibState({ screen: 'albums', filter: albumName, fromArtist: null, fromEps: true });
+    } : () => {});
+    if (!hasEps) {
+      contentTarget.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak EP-ek.</p>';
+    }
   } else if (state.screen === 'albums') {
     if (!state.filter) {
       clearMesh();
       titleTarget.textContent = 'Albumy';
-      const hasAlbums = renderAlbumList(tracks, contentTarget, null, interactive ? (albumName) => {
+      const albumPool = separateEpsInLibrary ? tracks.filter(t => !isTrackEP(t)) : tracks;
+      const hasAlbums = renderAlbumList(albumPool, contentTarget, null, interactive ? (albumName) => {
         pushLibState({ screen: 'albums', filter: albumName, fromArtist: null });
       } : () => {});
       if (!hasAlbums) {
@@ -2926,7 +3040,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       if (artistAlbumTracks.length > 0) {
         const lbl = document.createElement('div');
         lbl.className = 'lib-section-label';
-        lbl.textContent = 'Albumy';
+        lbl.textContent = artistLabelAlbum;
         contentTarget.appendChild(lbl);
         renderAlbumGrid(artistAlbumTracks, contentTarget, artistName, interactive);
       }
@@ -2934,7 +3048,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       if (artistEpTracks.length > 0) {
         const lbl = document.createElement('div');
         lbl.className = 'lib-section-label';
-        lbl.textContent = 'EP-ki';
+        lbl.textContent = artistLabelEp;
         contentTarget.appendChild(lbl);
         renderAlbumGrid(artistEpTracks, contentTarget, artistName, interactive, 'ep-grid');
       }
@@ -2942,7 +3056,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       if (artistSingles.length > 0) {
         const lbl = document.createElement('div');
         lbl.className = 'lib-section-label';
-        lbl.textContent = 'Single';
+        lbl.textContent = artistLabelSingle;
         contentTarget.appendChild(lbl);
         renderTrackItems(artistSingles, contentTarget, interactive ? null : () => {}, false);
         const lastUl = contentTarget.querySelector('ul.item-list:last-of-type');
@@ -3489,6 +3603,42 @@ if (toggleHidePlayBtnEl) {
     renderLibrary();
   };
 }
+
+const toggleSeparateEpsEl = document.getElementById('toggle-separate-eps');
+if (toggleSeparateEpsEl) {
+  toggleSeparateEpsEl.checked = separateEpsInLibrary;
+  toggleSeparateEpsEl.onchange = () => {
+    separateEpsInLibrary = toggleSeparateEpsEl.checked;
+    localStorage.setItem(STORAGE_SEPARATE_EPS_KEY, separateEpsInLibrary ? '1' : '0');
+    if (!separateEpsInLibrary && libState.screen === 'eps') {
+      libState = { screen: 'root', filter: null, fromArtist: null };
+    }
+    renderLibrary();
+  };
+}
+
+document.querySelectorAll('.seg-control').forEach(group => {
+  const type = group.dataset.labelType;
+  const currentVal = type === 'album' ? artistLabelAlbum : (type === 'ep' ? artistLabelEp : artistLabelSingle);
+  group.querySelectorAll('.seg-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.val === currentVal);
+    btn.onclick = () => {
+      const val = btn.dataset.val;
+      group.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      if (type === 'album') {
+        artistLabelAlbum = val;
+        localStorage.setItem(STORAGE_LABEL_ALBUM_KEY, val);
+      } else if (type === 'ep') {
+        artistLabelEp = val;
+        localStorage.setItem(STORAGE_LABEL_EP_KEY, val);
+      } else {
+        artistLabelSingle = val;
+        localStorage.setItem(STORAGE_LABEL_SINGLE_KEY, val);
+      }
+      renderLibrary();
+    };
+  });
+});
 
 // Przytrzymanie tytułu lub artysty w odtwarzaczu otwiera menu opcji utworu
 const playerMetaRowEl = document.getElementById('player-meta-row');
