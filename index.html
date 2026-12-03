@@ -18,10 +18,10 @@
 
   <!-- 1. EKRAN GŁÓWNY -->
   <section id="view-home" class="view">
-    <div class="placeholder-view">
-      <h2>Ekran główny</h2>
-      <p>Na razie nic tu nie ma</p>
+    <div class="lib-header">
+      <h1>Ekran główny</h1>
     </div>
+    <div id="home-content"></div>
   </section>
 
   <!-- 2. ZARZĄDZAJ -->
@@ -34,19 +34,19 @@
       <div class="manage-section-title">Biblioteka</div>
       <div class="manage-card">
         <button class="manage-action-btn primary" id="btn-add">
-          <span>+ Dodaj utwory</span>
+          <span class="btn-icon-label"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 10.5h-5.5V5a1.5 1.5 0 0 0-3 0v5.5H5a1.5 1.5 0 0 0 0 3h5.5V19a1.5 1.5 0 0 0 3 0v-5.5H19a1.5 1.5 0 0 0 0-3z"/></svg>Dodaj utwory</span>
           <span>›</span>
         </button>
         <button class="manage-action-btn primary" id="btn-add-folder">
-          <span>+ Dodaj folder</span>
+          <span class="btn-icon-label"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 10.5h-5.5V5a1.5 1.5 0 0 0-3 0v5.5H5a1.5 1.5 0 0 0 0 3h5.5V19a1.5 1.5 0 0 0 3 0v-5.5H19a1.5 1.5 0 0 0 0-3z"/></svg>Dodaj folder</span>
           <span>›</span>
         </button>
         <button class="manage-action-btn" id="btn-fetch-artists">
-          <span>🔍 Pobierz brakujące zdjęcia artystów</span>
+          <span class="btn-icon-label"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>Pobierz brakujące zdjęcia artystów</span>
           <span>›</span>
         </button>
         <button class="manage-action-btn" id="btn-refresh-meta">
-          <span>↻ Odśwież metadane</span>
+          <span class="btn-icon-label"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>Odśwież metadane</span>
           <span>›</span>
         </button>
         <button class="manage-action-btn danger" id="btn-clear">
@@ -111,7 +111,7 @@
           </label>
         </div>
         <div class="manage-info-row manage-sub-row">
-          <span>Wyświetl EP-ki osobno</span>
+          <span>Wyświetl Minialbumy osobno</span>
           <label class="ios-switch">
             <input type="checkbox" id="toggle-separate-eps">
             <span class="ios-slider"></span>
@@ -155,7 +155,7 @@
       <div class="manage-card">
         <div class="manage-info-row">
           <span>Wersja aplikacji</span>
-          <span class="manage-info-val" id="app-version-label">v47</span>
+          <span class="manage-info-val" id="app-version-label">v48</span>
         </div>
       </div>
     </div>
@@ -327,7 +327,7 @@
       </div>
       <ul class="sheet-menu">
         <li id="opt-play-next"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 34 24" fill="#ffffff" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 4 17.75z"/><path d="M17 5.5a1.6 1.6 0 0 1 2.42-1.37l10.2 6.12a1.6 1.6 0 0 1 0 2.75l-10.2 6.12A1.6 1.6 0 0 1 17 17.75z"/></svg>Odtwórz jako następne</li>
-        <li id="opt-add-queue"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Dodaj do kolejki</li>
+        <li id="opt-add-queue"><svg class="sheet-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 10.5h-5.5V5a1.5 1.5 0 0 0-3 0v5.5H5a1.5 1.5 0 0 0 0 3h5.5V19a1.5 1.5 0 0 0 3 0v-5.5H19a1.5 1.5 0 0 0 0-3z"/></svg>Dodaj do kolejki</li>
         <li id="opt-long-credits"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>Pokaż autorów</li>
         <li id="opt-long-delete" class="danger"><svg class="sheet-icon stroke-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff453a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Usuń z biblioteki</li>
       </ul>
@@ -360,6 +360,20 @@
 
   <div id="toast"></div>
 
+  <div id="mini-player" class="mini-player" aria-label="Mini odtwarzacz">
+    <div class="mini-player-thumb-wrap">
+      <img id="mini-cover" class="mini-player-thumb" alt="">
+      <div id="mini-cover-ph" class="mini-player-thumb mini-ph">♪</div>
+    </div>
+    <div class="mini-player-info">
+      <div id="mini-title" class="mini-player-title">Nie odtwarzam</div>
+      <div id="mini-artist" class="mini-player-artist"></div>
+    </div>
+    <button type="button" id="mini-play-btn" class="mini-player-btn" aria-label="Odtwarzaj / Pauza">
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.75a1.25 1.25 0 0 1 1.9-1.07l11.5 7.25a1.25 1.25 0 0 1 0 2.14l-11.5 7.25A1.25 1.25 0 0 1 6 19.25z"/></svg>
+    </button>
+  </div>
+
   <div class="nav-bottom-fade" id="nav-bottom-fade" aria-hidden="true"></div>
 
   <!-- DOLNY PASEK LIQUID GLASS -->
@@ -373,9 +387,12 @@
       <span>Ustawienia</span>
     </button>
     <button class="nav-item active" data-tab="player">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <circle cx="12" cy="12" r="2" fill="currentColor"/>
-        <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+        <path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6"/>
+        <path d="M15.8 8.2a5.4 5.4 0 0 1 0 7.6"/>
+        <path d="M5.1 5.1a9.8 9.8 0 0 0 0 13.8"/>
+        <path d="M18.9 5.1a9.8 9.8 0 0 1 0 13.8"/>
       </svg>
       <span>Odtwarzanie</span>
     </button>
