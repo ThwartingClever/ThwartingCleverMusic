@@ -2279,3 +2279,123 @@ body.keyboard-open #view-search {
   min-height: 100%;
   box-sizing: border-box;
 }
+
+
+/* ================= v48 STYLE UPDATES ================= */
+/* 1) Red countdown duration for currently playing track in tracklists */
+.album-tracklist li.active .track-duration,
+.item-list li.active .track-duration {
+  color: #fa2d48;
+}
+
+/* 2) Match icon stroke color to button text color inside .manage-action-btn */
+.manage-action-btn .sheet-icon {
+  color: currentColor;
+}
+.manage-action-btn .sheet-icon.stroke-icon {
+  stroke: currentColor;
+}
+
+/* 3) Related section ("Powiązane") at bottom of album/single pages */
+.related-section {
+  margin-top: 22px;
+}
+.related-section .artist-divider {
+  margin-bottom: 14px;
+}
+.related-section .lib-section-label {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+/* 4) Minimalist Mini-Player above bottom navigation */
+.mini-player {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px);
+  height: 54px;
+  border-radius: 14px;
+  background: rgba(28, 28, 32, 0.86);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: none;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 10px 6px 8px;
+  z-index: 95;
+  cursor: pointer;
+}
+.mini-player.visible {
+  display: flex;
+}
+body.keyboard-open .mini-player {
+  display: none !important;
+}
+.mini-player-thumb-wrap {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  position: relative;
+}
+.mini-player-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.08);
+  display: block;
+}
+.mini-player-thumb.mini-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.35);
+}
+.mini-player-info {
+  min-width: 0;
+  flex: 1;
+}
+.mini-player-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-player-artist {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.58);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.mini-player-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.mini-player-btn:active {
+  transform: scale(0.88);
+}
+
+/* Extra bottom breathing room when mini-player is visible */
+body.has-mini-player .view:not(#view-player) {
+  padding-bottom: 175px;
+}
+body.has-mini-player .lib-layer-inner {
+  padding-bottom: 175px;
+}
