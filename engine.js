@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v52';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -1889,10 +1889,6 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
   const section = document.createElement('div');
   section.className = 'related-section';
 
-  const divider = document.createElement('div');
-  divider.className = 'artist-divider';
-  section.appendChild(divider);
-
   const lbl = document.createElement('div');
   lbl.className = 'lib-section-label';
   lbl.textContent = 'Powiązane';
@@ -3296,17 +3292,13 @@ function renderSingleList(singlePool, container, options = {}) {
     if (showYearInsteadOfArtist) {
       subText = grp.year || '';
     } else {
-      subText = grp.tracks.length > 1 ? grp.albumArtist : formatTrackArtist(grp.primaryTrack);
+      subText = grp.albumArtist || '';
     }
     const subHtml = subText ? `<div class="item-sub">${subText}</div>` : '';
 
     let rightHtml = '';
     if (!hideDuration) {
-      if (grp.tracks.length === 1 && grp.primaryTrack.duration > 0) {
-        rightHtml = `<span class="track-duration">${formatTime(grp.primaryTrack.duration)}</span>`;
-      } else if (grp.tracks.length > 1) {
-        rightHtml = '<span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>';
-      }
+      rightHtml = '<span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>';
     }
 
     li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${grp.title}</div>${subHtml}</div>${rightHtml}`;
