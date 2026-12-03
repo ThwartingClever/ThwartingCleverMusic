@@ -2506,20 +2506,72 @@ body.has-mini-player .lib-layer-inner {
 }
 
 
-/* ================= v52 STYLE UPDATES ================= */
-#player-bg,
-.lib-mesh-bg {
-  top: -180px;
-  bottom: -180px;
-  left: -40px;
-  right: -40px;
+/* ================= v53 STYLE UPDATES ================= */
+/* 1) Lock outer html/body viewport so iOS Safari never rubber-bands to reveal black bars */
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
+/* 2) Each non-player view is its own smooth iOS scroll container */
+.view:not(#view-player):not(#view-library) {
+  height: 100dvh;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 3) Library layers fixed to viewport with clipped, edge-to-edge mesh gradient (zero right-side hang, zero top/bottom overscroll black seam) */
+#view-library {
+  position: relative;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.lib-layer,
+.lib-curr-layer,
+.lib-prev-layer {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.lib-layer.has-related {
+  background: #000;
+}
+.lib-mesh-bg {
+  position: absolute;
+  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.lib-layer-inner {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.lib-layer-inner.no-scroll {
+  overflow-y: hidden !important;
+  overscroll-behavior: none;
+  touch-action: pan-x;
+}
+
+/* 4) Related section ("Powiązane"): no divider line, solid black background cutting off the album gradient */
 .related-section {
   position: relative;
   z-index: 3;
-  margin: 22px -20px -180px -20px;
-  padding: 18px 20px 180px 20px;
+  margin: 22px -20px 0 -20px;
+  padding: 18px 20px 0 20px;
   background: #000;
 }
 .related-section .lib-section-label {
