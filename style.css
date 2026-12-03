@@ -1,3 +1,8 @@
+:root {
+  --accent: var(--accent);
+  --accent-soft: var(--accent-soft);
+}
+
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 body:not(.allow-select) {
@@ -650,7 +655,7 @@ body.modal-open {
 .back-btn {
   background: none;
   border: none;
-  color: #fa2d48;
+  color: var(--accent);
   font-size: 16px;
   font-weight: 500;
   padding: 4px 8px 12px 4px;
@@ -662,7 +667,7 @@ body.modal-open {
   transition: background 0.12s ease, opacity 0.12s ease;
 }
 .back-btn:active, .back-btn.touch-active {
-  background: rgba(250, 45, 72, 0.15);
+  background: var(--accent-soft);
   opacity: 0.8;
 }
 #status {
@@ -716,7 +721,7 @@ body.modal-open {
 .item-list li:active, .item-list li.touch-active {
   background: rgba(255,255,255,0.14);
 }
-.item-list li.active .item-title { color: #fa2d48; }
+.item-list li.active .item-title { color: var(--accent); }
 .item-thumb {
   width: 46px;
   height: 46px;
@@ -772,7 +777,7 @@ body.modal-open {
 }
 .album-hero-artist {
   font-size: 18px;
-  color: #fa2d48;
+  color: var(--accent);
   margin: 0 0 6px 0;
   font-weight: 500;
 }
@@ -785,7 +790,7 @@ body.modal-open {
 }
 .album-play-btn {
   background: rgba(255,255,255,0.12);
-  color: #fa2d48;
+  color: var(--accent);
   border: none;
   border-radius: 12px;
   padding: 12px 36px;
@@ -822,7 +827,7 @@ body.modal-open {
 .album-tracklist li:active, .album-tracklist li.touch-active {
   background: rgba(255,255,255,0.14);
 }
-.album-tracklist li.active .item-title { color: #fa2d48; }
+.album-tracklist li.active .item-title { color: var(--accent); }
 .track-num {
   width: 22px;
   text-align: center;
@@ -1185,7 +1190,7 @@ body.modal-open {
 /* ================= v32 STYLE UPDATES ================= */
 
 
-/* Clean bottom nav: no capsule/background on active item, white labels, #fa2d48 when selected */
+/* Clean bottom nav: no capsule/background on active item, white labels, var(--accent) when selected */
 .nav-item,
 .nav-item.active,
 .nav-item[data-tab="player"].active {
@@ -1203,13 +1208,13 @@ body.modal-open {
 .nav-item[data-tab="player"].active,
 .nav-item[data-tab="player"].active span,
 .nav-item[data-tab="player"].active svg {
-  color: #fa2d48 !important;
+  color: var(--accent) !important;
 }
 .nav-item span {
   color: #fff;
 }
 .nav-item.active span {
-  color: #fa2d48 !important;
+  color: var(--accent) !important;
 }
 
 /* Simplified album cover grid in picker */
@@ -1235,7 +1240,7 @@ body.modal-open {
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 .cover-picker-tile.selected {
-  border-color: #fa2d48;
+  border-color: var(--accent);
 }
 .cover-picker-tile:active, .cover-picker-tile.touch-active {
   transform: scale(0.95);
@@ -1253,7 +1258,7 @@ body.modal-open {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #fa2d48;
+  background: var(--accent);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -1314,7 +1319,7 @@ body.modal-open {
   pointer-events: none;
 }
 .sheet-menu li.sep-red::after {
-  background: #fa2d48;
+  background: var(--accent);
   height: 0.8px;
 }
 .sheet-menu li:last-child::after {
@@ -1390,7 +1395,7 @@ body.modal-open {
 }
 .album-hero-artist.clickable:active,
 .album-hero-artist.clickable.touch-active {
-  background: rgba(250, 45, 72, 0.14);
+  background: var(--accent-soft);
   opacity: 0.85;
 }
 
@@ -1419,7 +1424,7 @@ body.modal-open {
 
 
 /* ================= v34 STYLE UPDATES ================= */
-/* Unified fading-ends separator lines (gray & red #fa2d48) across entire app */
+/* Unified fading-ends separator lines (gray & red var(--accent)) across entire app */
 .sheet-menu li::after {
   left: 4px;
   right: 4px;
@@ -1430,7 +1435,7 @@ body.modal-open {
 .sheet-menu li.sep-red::after {
   height: 1px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent 0%, #fa2d48 8%, #fa2d48 92%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 8%, var(--accent) 92%, transparent 100%);
 }
 
 .menu-list li,
@@ -1924,7 +1929,7 @@ body.keyboard-open #view-search {
   width: 3px;
   height: 4px;
   border-radius: 1.5px;
-  background: #fa2d48;
+  background: var(--accent);
   animation: eqWave 0.9s ease-in-out infinite;
   transform-origin: bottom;
 }
@@ -2051,7 +2056,7 @@ body.keyboard-open #view-search {
   white-space: nowrap;
 }
 .seg-btn.active {
-  background: #fa2d48;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -2111,7 +2116,7 @@ body.keyboard-open #view-search {
   transition: background-color 0.15s ease;
 }
 .nav-item.active .nav-icon-mask {
-  background-color: #fa2d48 !important;
+  background-color: var(--accent) !important;
 }
 .icon-settings {
   -webkit-mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAACXBIWXMAAAsTAAALEwEAmpwYAAAD8klEQVR4nO2cz0tVQRTHv7zXa5EWSkRUEIFSrkuwUNtUZG3yb9AQ8k9QF0GtSiO1+hdqJxa0TSHoH7CVq3xa1sLX0zZZMjFwHlwez3ffvXemOzPv+4EDovfHd87xzp1zZu4AhBBCCCGEEEIIIYQQQgiJcBTAHIDvANQhpv82C6AUPZGYYa6J4+tNB4EYpACgkiAAO3IOMURvAufXrCdv0SExmiIA9/IWHRIzKQIwnbdoF+kAcBvAUMI++nWKAOhzWkVrGRZtWmOQDAAoRxz0GUB/C+edBbCeIgDrcm4c/aKldl5ZtAbFNQDVBk7aBzAFoFh3fDeASQCrAA5SOL9mB3KNSblmlKLce7/BeVXRHLTzVcQ+yajlJICHCYecrdoegHkApwGcB7ASc/wvANfRBs5Xkf+6PQuObxSIJJq8fRIGEjRUOWxVH98JHXUvXN9tA8AxeMQtB5ymDNtNeMSwAw5Thm0QHqETmzUHnKYM2ZqPxb3LAH474DyV0f74+BKuMe2AA1VG08mat+jH9oMDTlQp7WODLN07LniaD1RFu/fo8sKuAw5VCU2XIk4hAB4bdMoXAAtSNr4kCV+H/Kx/tyhJk6n7ae1e022o+ykDGGuxP9bHjAPYNHDfnwC64DGTBpywBKAzxb2PA1g2cP8H8JjVjI1/njEBKkgJOosGXbb2kjMZJ1OWDGWfhYxPgm7DOThOQSZURiVxeZNyGlFF+vw03U6z7mgrg551adOUtLHHldJEbbmg6RmsMQta7xvWWHFhGeQzw41SMtS0kX0WLc1R5LoMstlC2bQ2b1HvCwt6fyBHlAUbsaj3riXNuWGjMb0W9eqMmQGIsU6LevW1GYAcA3CCAYi3ixb19jEA8TZiUW9wL2Ebw9BFi3pfWdD7DTkya6FBG5YSsSOWErEnyJGSBMF0KWLcgtYJwxor4vxSiMW4TSmgmRz9fA2xGBdXjv6bodHvDXVF2lFvQy9HH0bcGnzVQl0o64TMQrtOyJiaklxO2R3pbuddu09JdsvEdlYnbEk9v9jiaGciY58fzKS86WUpZSkp35GstlOsT5Ksl4aHmo8QAFyYlTNcmpgjBQMjIZWjeb84N80WA8ox83Z5+hV+oJFv1xP9/N93W/Oh9BD6R3pD8IgQP1O9AY/gh9oOwK0KHICbdTgyHN1xYLua3YTb1WjnX0WbbtjUJWXgFQMbNq3ItbradcOmGgN1H9CtObRlWXRbhQ2f+/w4jskQddDBTfuGRJt3o53/wUyKAHDbSoOMpggAN241SG+KAHDr4hw37674VjzzgdkEAXiat9gQKYljt5s4fluOcWK5ICGEEEIIIYQQQgghhBACN/gH5mVFYp7AlZAAAAAASUVORK5CYII=");
@@ -2186,7 +2191,7 @@ body.keyboard-open #view-search {
   width: 3px;
   height: 3px;
   border-radius: 999px;
-  background: #fa2d48;
+  background: var(--accent);
   animation: eqWaveSym 0.85s ease-in-out infinite;
   transform-origin: center center;
 }
@@ -2285,7 +2290,7 @@ body.keyboard-open #view-search {
 /* 1) Red countdown duration for currently playing track in tracklists */
 .album-tracklist li.active .track-duration,
 .item-list li.active .track-duration {
-  color: #fa2d48;
+  color: var(--accent);
 }
 
 /* 2) Match icon stroke color to button text color inside .manage-action-btn */
@@ -2398,4 +2403,104 @@ body.has-mini-player .view:not(#view-player) {
 }
 body.has-mini-player .lib-layer-inner {
   padding-bottom: 175px;
+}
+
+
+/* ================= v49 STYLE UPDATES ================= */
+/* 1) Album & single hero spacing: halve title-to-artist gap; make artist-to-divider gap == cover-to-title (16px) */
+.album-hero {
+  margin: 6px 0 16px 0;
+}
+.album-hero-cover {
+  margin-bottom: 16px;
+}
+.album-hero-title {
+  margin: 0 0 2px 0;
+}
+.album-hero-title.clickable {
+  padding: 0 10px;
+}
+.album-hero-artist {
+  margin: 0;
+}
+.album-hero-artist.clickable {
+  padding: 1px 8px;
+}
+.album-hero-artist.no-genre {
+  margin-bottom: 0;
+}
+.album-hero-genre {
+  margin: 4px 0 0 0;
+}
+.album-play-btn {
+  margin-top: 14px;
+}
+
+/* 2) Clickable disc section header (plays only selected disc) */
+.disc-section-header {
+  cursor: pointer;
+  display: inline-block;
+  border-radius: 8px;
+  padding: 14px 6px 8px 6px;
+  margin-left: -2px;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+.disc-section-header:active,
+.disc-section-header.touch-active {
+  color: #fff;
+  opacity: 0.78;
+}
+
+/* 3) Accent color picker & reset button in Ustawienia */
+.accent-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.accent-reset-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.14s ease, opacity 0.14s ease;
+}
+.accent-reset-btn:active,
+.accent-reset-btn.touch-active {
+  background: rgba(255, 255, 255, 0.2);
+}
+.accent-reset-btn.hidden {
+  display: none;
+}
+.accent-swatch-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+.accent-swatch-label input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+}
+.accent-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
 }
