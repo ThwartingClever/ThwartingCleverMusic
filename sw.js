@@ -1,4 +1,4 @@
-const CACHE_NAME = 'player-shell-v47';
+const CACHE_NAME = 'player-shell-v48';
 const ASSETS = [
   './',
   './index.html',
@@ -136,6 +136,28 @@ self.addEventListener('fetch', (e) => {
       e.respondWith(serveLocalCover(parseInt(coverMatch[1], 10)));
       return;
     }
+  }
+
+  const isAppShell = url.origin === self.location.origin && (
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/style.css') ||
+    url.pathname.endsWith('/engine.js')
+  );
+
+  if (isAppShell) {
+    e.respondWith(
+      fetch(e.request)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(e.request))
+    );
+    return;
   }
 
   e.respondWith(
