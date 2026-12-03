@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 const META_VERSION = 48;
 let isBackfillingMeta = false;
 
@@ -76,6 +76,76 @@ let separateEpsInLibrary = localStorage.getItem(STORAGE_SEPARATE_EPS_KEY) === '1
 let artistLabelAlbum = localStorage.getItem(STORAGE_LABEL_ALBUM_KEY) || 'Albumy';
 let artistLabelEp = localStorage.getItem(STORAGE_LABEL_EP_KEY) || 'Minialbumy';
 let artistLabelSingle = localStorage.getItem(STORAGE_LABEL_SINGLE_KEY) || 'Single';
+
+
+const DEFAULT_ACCENT_COLOR = '#fa2d48';
+const STORAGE_ACCENT_COLOR_KEY = 'accentColor_v1';
+const FAVICON_MASK_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAGqElEQVR42u2dT4glRx3Hf1XV9b+63+4kKIIYQshCFHYTdycIGnXFQ0BRNpfkYBYE0UtuCrkkIOYSCQRW1ktA9CYIQjwJC+pBBVnBHI1BYtaIIeQQl8n86T/VlcP02zwnq7uTvNevX/f3A8UwMIeZ3/dT//rVdBEBAAAAAAAAAAAAgKVhjFEhhG3v/U+897ve+zdns9lT1lqF6ow3dOm9P+29f1Zr/SbnPBHRjcYYSyGEPznnIMGYQg8h3O+9v6SU2j0Set21+ff7RJRms9lzqNwGY61VIYQHutB3joS+T0QlEcXF3r/QojGmRBU3c04/65y7pLU+bug3a2ATQvfen/Xe/2hJoUOADRjetff+nPf+stZ6d8mhQ4CB9nTdbdl+rLXeZ4ytKnQIMCTyPP9IURSXlVK7PYUOAYbCbDbbVkr1HfogBGCY520RY7xeVVVFRC0RmSnlwKcugJTyyaqq2jWGD9aFUooZY/46fyjT03A/qCkgm7IAVVUR51xPuQaTnwLatiUIACAAgAAAAgAIACAAgAAAAgAIACAAWC2MMQgwYVpjzB4EmCYVEXEp5U9RijWOwET0KvX/cfA+EdVa6+i9P7HOAmRwoDearhkiMtZayrLszM7Ozn9QmvGOAJEOzxbW1P0/oNa69t7/0Dl3B8o/XgHqbphPRJSyLEvW2itFUXzVGGNR9nEKELvQIxElIUQyxvzbe/89Y8xHswyz7RgFmA/xJRElznmSUibn3M/yPD+ntUbqIxXgfUO81vpqCOFRY0xAWcctQDlf0Cml3vbefz/P87uVUgzlHL8AtRAiOedezPP8Ia013u4xIQFqIUTK8/yLUkpUbmIClJzz5L3/Nko2TQGi1jpaa0e3h8c25da0RMTrur6WUjqAAFO1YKT/QoSPgycOBIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACLCBtBBgoiiluFLqJASY6h/PuSGirW4U4BBgenysrmuiwzd3YwSYGoyxiykldIQp4r0/oZS68SJn+v9vA010+C4hhhFgBGits5TSr+u6xitypoYxZsta+0fOebqN3j/6EWBKQ/4shPCE1nrxfb8JAox3i0daa+Oc27bWvrAQfDxG+KMXYDRzoJSShBCaMfZxxtjnYowX2rb9elVV1K30Wzq8skVh1T8CAZRSLMuymRDivpTSF2KMD8cYH2qahh95pd9BF7jqGthEAbIsIyll4JyfSSl9LcZ4oa7rew8ODuhI4FXX27MueIOYN1gA51wgovMxxu/EGL9SluVi4G0XOF9oK+nlnHNKKc2nE7DqBVxRFHc55y5prVO3ZVu8l6ek/u75i3R4K8irQgjsAvrYrhVF8YJS6mjoNfV3seONxhiLRJRCCP+01kKAVZLn+WettYtXs5TrCJ3efz9Q0lr/HhdFrHaufyzLsnnBhxD8UQFeHOV0O4RfIoRwvqqqnzdN884qF3IfkJaISAhxDQKsAGtt0TTNb5umOSAiN9SHNG3bvoJt4JJhjFHbtk+XZdkubOMGl323M/k7JuolY4zxWZZF6vfq9mNf9S6ESN77ezAFLBkhxPkYI6fDZ/Q00N6vOOfUNM0bEGD5U8AjG3Aki3PO/5FS2ocAS6Zpmu0h7UZu9it2X39ZVVWCAMvvWp8cuAAt55wYY78a6zpsrYUvy3Lon8ur7unfSxBgNSPAkGtTEREXQvymaZpdCLCabeCQb+JsGWPEOX+2aRoCqxHgCt3+1e19tkiH9wVfl1KO+uj4ureBVxhj7QCfA1RExJVSP6jrGt1/VeR5/qljnM/vs5XGmHqMt4UPa4mtFDfGvDYfcgcS/j5jLBVFcREJ9UBRFN9gjCU6PPUzhM/+ozHmJSklTv/0gbVWWmvfpn7P+f3P3i+lTMaYO5FMv2uBs0KIREQ7awx/VwiRQgifRyJrYDabfbdbEPYtQZyHf/LkyW8hiTUhpaSiKJ7pRoL9nqaDkohqpVTa2tr6JlIYgATe+8cXjoSvSoT5UfNkrU1FUXwG1R/WzuCUtfYv3WgwF+HDLhIjLRw1F0Ik59wvQghbqPhwnxF8WSn1twURFo+N17cQIh752TQPXmt9NYTwYJbhBSGDR2vN8zw/7Zx7Xin1LyFE6p4b3HbjnCel1FvOueettaewx38PtmEySCnlJ4jo00T0pbZtt4nozN7e3n915SzLWinl65zzP3PO/0BEv6uq6uWyLCtEDgAAAAAAAAAAgKnyLl2zJW94cWrCAAAAAElFTkSuQmCC';
+let currentAccentColor = localStorage.getItem(STORAGE_ACCENT_COLOR_KEY) || DEFAULT_ACCENT_COLOR;
+let faviconMaskImg = null;
+
+function hexToRgba(hex, alpha) {
+  const clean = String(hex || DEFAULT_ACCENT_COLOR).replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(250, 45, 72, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function updateDynamicFavicon(hexColor) {
+  const favLink = document.getElementById('app-favicon');
+  const touchLink = document.getElementById('app-touch-icon');
+  if (!favLink && !touchLink) return;
+
+  const paint = (img) => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 128, 128);
+      ctx.drawImage(img, 0, 0, 128, 128);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = hexColor;
+      ctx.fillRect(0, 0, 128, 128);
+      const dataUrl = canvas.toDataURL('image/png');
+      if (favLink) favLink.href = dataUrl;
+      if (touchLink) touchLink.href = dataUrl;
+    } catch (_) {}
+  };
+
+  if (faviconMaskImg && faviconMaskImg.complete) {
+    paint(faviconMaskImg);
+  } else {
+    faviconMaskImg = new Image();
+    faviconMaskImg.onload = () => paint(faviconMaskImg);
+    faviconMaskImg.src = FAVICON_MASK_DATA_URL;
+  }
+}
+
+function applyAccentColor(hex, persist = true) {
+  const validHex = /^#[0-9a-fA-F]{6}$/.test(String(hex || '')) ? String(hex).toLowerCase() : DEFAULT_ACCENT_COLOR;
+  currentAccentColor = validHex;
+  document.documentElement.style.setProperty('--accent', validHex);
+  document.documentElement.style.setProperty('--accent-soft', hexToRgba(validHex, 0.14));
+  if (persist) {
+    localStorage.setItem(STORAGE_ACCENT_COLOR_KEY, validHex);
+  }
+  const inputEl = document.getElementById('accent-color-input');
+  if (inputEl && inputEl.value.toLowerCase() !== validHex) {
+    inputEl.value = validHex;
+  }
+  const swatchEl = document.getElementById('accent-swatch-preview');
+  if (swatchEl) {
+    swatchEl.style.backgroundColor = validHex;
+  }
+  const resetBtn = document.getElementById('btn-reset-accent');
+  if (resetBtn) {
+    resetBtn.classList.toggle('hidden', validHex === DEFAULT_ACCENT_COLOR);
+  }
+  updateDynamicFavicon(validHex);
+}
 
 const ARTIST_ALIAS_MAP = {
   'juicethekidd': 'Juice WRLD',
@@ -165,10 +235,32 @@ let longPressPayload = null;
 let toastTimer = null;
 let lastSavedTime = 0;
 
-// Chowanie sterowania podczas przewijania tekstu / kolejki
+// Chowanie sterowania podczas przewijania tekstu / kolejki + auto-powrót kolejki
 let controlsHideTimer = null;
+let queueIdleResetTimer = null;
 let isPanelTouching = false;
 let lastAutoScrollAt = 0;
+
+function cancelQueueIdleReset() {
+  if (queueIdleResetTimer) {
+    clearTimeout(queueIdleResetTimer);
+    queueIdleResetTimer = null;
+  }
+}
+
+function scheduleQueueIdleReset() {
+  cancelQueueIdleReset();
+  if (playerMode !== 'queue' || !inlineQueueEl) return;
+  queueIdleResetTimer = setTimeout(() => {
+    queueIdleResetTimer = null;
+    if (playerMode !== 'queue' || isPanelTouching || !inlineQueueEl) return;
+    if (Math.abs(inlineQueueEl.scrollTop - queueSnapTop) > 4) {
+      lastAutoScrollAt = Date.now();
+      inlineQueueEl.scrollTo({ top: queueSnapTop, behavior: 'smooth' });
+      setTimeout(updateQueueEdgeMask, 360);
+    }
+  }, 3000);
+}
 
 function loadAlbumCoversMap() {
   try {
@@ -419,11 +511,13 @@ function setupScrollAutoHide(panelEl) {
   panelEl.addEventListener('touchstart', (e) => {
     isPanelTouching = true;
     touchStartY = e.touches[0].clientY;
+    if (panelEl === inlineQueueEl) cancelQueueIdleReset();
   }, { passive: true });
 
   panelEl.addEventListener('touchmove', (e) => {
     if (Math.abs(e.touches[0].clientY - touchStartY) > 8) {
       hidePlayerControlsTemporarily();
+      if (panelEl === inlineQueueEl) cancelQueueIdleReset();
     }
   }, { passive: true });
 
@@ -435,6 +529,7 @@ function setupScrollAutoHide(panelEl) {
         if (!isPanelTouching) setControlsHidden(false);
       }, 850);
     }
+    if (panelEl === inlineQueueEl) scheduleQueueIdleReset();
   };
   panelEl.addEventListener('touchend', endTouch, { passive: true });
   panelEl.addEventListener('touchcancel', endTouch, { passive: true });
@@ -445,6 +540,9 @@ function setupScrollAutoHide(panelEl) {
       updateLyricsEdgeMask();
     } else if (panelEl === inlineQueueEl) {
       updateQueueEdgeMask();
+      if (Date.now() - lastAutoScrollAt >= 650) {
+        scheduleQueueIdleReset();
+      }
     }
     if (!isPanelTouching && Date.now() - lastAutoScrollAt < 650) return;
     hidePlayerControlsTemporarily();
@@ -589,7 +687,7 @@ function setPlayerMode(mode) {
     inlineQueueEl.classList.toggle('active', playerMode === 'queue');
 
     if (playerMode === 'lyrics') renderLyrics(true);
-    if (playerMode === 'queue') renderInlineQueue();
+    if (playerMode === 'queue') renderInlineQueue(); else cancelQueueIdleReset();
 
     if (isPlayerVisible) {
       if (wasCover !== toCover) {
@@ -3435,9 +3533,18 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
 
       discGroups.forEach((grp) => {
         if (showDiscHeaders) {
+          const discLabel = grp.customLbl || `Płyta ${grp.discNum}`;
+          const discTracks = grp.items.map(x => x.track);
           const discHeader = document.createElement('div');
           discHeader.className = 'disc-section-header';
-          discHeader.textContent = grp.customLbl || `Płyta ${grp.discNum}`;
+          discHeader.textContent = discLabel;
+          if (interactive) {
+            attachLongPressMenu(
+              discHeader,
+              { title: discLabel, items: discTracks, track: null, kind: 'album', showCredits: false },
+              () => startQueue(discTracks, 0, false)
+            );
+          }
           contentTarget.appendChild(discHeader);
         }
 
@@ -4167,6 +4274,22 @@ if (toggleSeparateEpsEl) {
     renderSearch();
   };
 }
+
+const accentColorInputEl = document.getElementById('accent-color-input');
+const btnResetAccentEl = document.getElementById('btn-reset-accent');
+if (accentColorInputEl) {
+  accentColorInputEl.value = currentAccentColor;
+  accentColorInputEl.oninput = () => applyAccentColor(accentColorInputEl.value, true);
+  accentColorInputEl.onchange = () => applyAccentColor(accentColorInputEl.value, true);
+}
+if (btnResetAccentEl) {
+  bindTouchHighlight(btnResetAccentEl);
+  btnResetAccentEl.onclick = () => {
+    applyAccentColor(DEFAULT_ACCENT_COLOR, true);
+    showToast('Przywrócono oryginalny kolor');
+  };
+}
+applyAccentColor(currentAccentColor, false);
 
 document.querySelectorAll('.seg-control').forEach(group => {
   const type = group.dataset.labelType;
