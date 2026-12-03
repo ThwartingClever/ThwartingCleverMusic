@@ -1,7 +1,7 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v50';
-const META_VERSION = 48;
+const APP_VERSION = 'v51';
+const META_VERSION = 51;
 let isBackfillingMeta = false;
 
 const audio = document.getElementById('audio-player');
@@ -151,14 +151,18 @@ const ARTIST_ALIAS_MAP = {
   'juicethekidd': 'Juice WRLD',
   'travi$ scott': 'Travis Scott',
   'ye': 'Kanye West',
-  'kevin parker': 'Tame Impala'
+  'kevin parker': 'Tame Impala',
+  'frank dukes': 'Ging'
 };
 
 function resolveArtistAlias(name) {
-  const trimmed = String(name || '').trim();
-  if (!trimmed) return '';
-  const key = trimmed.toLowerCase().replace(/\s+/g, ' ');
-  return ARTIST_ALIAS_MAP[key] || trimmed;
+  const cleaned = String(name || '')
+    .replace(/[\u00A0\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  const key = cleaned.toLowerCase();
+  return ARTIST_ALIAS_MAP[key] || cleaned;
 }
 
 function normalizePersonName(name) {
@@ -206,14 +210,16 @@ function getFormattedProducers(track) {
     });
   }
 
-  // Usuń duplikaty zachowując kolejność
+  // Zastosuj aliasy (np. Frank Dukes -> Ging) i usuń duplikaty zachowując kolejność
   const seen = new Set();
-  producers = producers.filter(p => {
-    const key = normalizePersonName(p);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  producers = producers
+    .map(p => resolveArtistAlias(p))
+    .filter(p => {
+      const key = normalizePersonName(p);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 
   if (producers.length === 0) return '';
   if (producers.length === 1) return producers[0];
@@ -412,7 +418,7 @@ function getCurrentTrack() {
 function normalizeReleaseType(raw) {
   const val = String(raw || '').trim().toLowerCase();
   if (!val) return '';
-  if (val.includes('single') || val === 'singiel') return 'single';
+  if (val.includes('single') || val === 'singiel' || val === 'sp') return 'single';
   if (val === 'ep' || val.includes('extended play') || /\bep\b/.test(val)) return 'ep';
   if (val.includes('album') || val === 'lp') return 'album';
   return '';
@@ -1707,6 +1713,87 @@ function readAudioDuration(blob) {
 
 
 
+
+function parseReleaseSortKey(releaseDateStr, yearStr) {
+  const raw = String(releaseDateStr || '').trim();
+  if (raw) {
+    // Format: "10 marca 2017"
+    const mGen = raw.match(/^(\d{1,2})\s+([a-ząćęłńóśźż]+)\s+(\d{4})$/i);
+    if (mGen) {
+      const d = parseInt(mGen[1], 10);
+      const mIdx = PL_MONTHS_GEN.indexOf(mGen[2].toLowerCase());
+      const y = parseInt(mGen[3], 10);
+      if (mIdx >= 0 && y > 0) return y * 10000 + (mIdx + 1) * 100 + d;
+    }
+    // Format: "marzec 2017"
+    const mNom = raw.match(/^([a-ząćęłńóśźż]+)\s+(\d{4})$/i);
+    if (mNom) {
+      const mIdx = PL_MONTHS_NOM.indexOf(mNom[1].toLowerCase());
+      const y = parseInt(mNom[2], 10);
+      if (mIdx >= 0 && y > 0) return y * 10000 + (mIdx + 1) * 100 + 99;
+    }
+    const mY = raw.match(/\b(19|20)\d{2}\b/) || raw.match(/\d{4}/);
+    if (mY) return parseInt(mY[0], 10) * 10000 + 9999;
+  }
+  const yStr = String(yearStr || '').trim();
+  const mY2 = yStr.match(/\b(19|20)\d{2}\b/) || yStr.match(/\d{4}/);
+  if (mY2) return parseInt(mY2[0], 10) * 10000 + 9999;
+  return Infinity;
+}
+
+function getEarliestReleaseInfo(trackList) {
+  let bestKey = Infinity;
+  let bestDate = '';
+  let bestYear = '';
+  (trackList || []).forEach(t => {
+    if (!t) return;
+    const key = parseReleaseSortKey(t.releaseDate, t.year);
+    if (key < bestKey) {
+      bestKey = key;
+      bestDate = t.releaseDate || t.year || '';
+      bestYear = t.year || (String(bestDate).match(/\b(19|20)\d{2}\b/) || [''])[0];
+    }
+  });
+  return { year: bestYear, releaseDate: bestDate };
+}
+
+function decodeInstruments(t) {
+  if (!t) return '';
+  const direct = [
+    t.INSTRUMENTS,
+    t.instruments,
+    t['----:com.apple.iTunes:INSTRUMENTS'],
+    t['----:com.apple.iTunes:instruments']
+  ];
+  for (const c of direct) {
+    if (!c) continue;
+    const val = typeof c === 'object' ? (c.data || c.value || '') : c;
+    const s = String(val || '').trim();
+    if (s) return s;
+  }
+  if (t.TXXX) {
+    const list = Array.isArray(t.TXXX) ? t.TXXX : [t.TXXX];
+    for (const frame of list) {
+      const data = frame && frame.data ? frame.data : frame;
+      const desc = String((data && (data.user_description || data.description)) || '').trim().toLowerCase();
+      if (desc === 'instruments') {
+        const val = data.data !== undefined ? data.data : (data.value !== undefined ? data.value : '');
+        const s = String(val || '').trim();
+        if (s) return s;
+      }
+    }
+  }
+  for (const key of Object.keys(t)) {
+    if (key.toLowerCase() === 'instruments' || key.toLowerCase().endsWith(':instruments')) {
+      const item = t[key];
+      const val = item && typeof item === 'object' ? (item.data || item.value || '') : item;
+      const s = String(val || '').trim();
+      if (s) return s;
+    }
+  }
+  return '';
+}
+
 function decodeRelated(t) {
   if (!t) return '';
   const direct = [
@@ -1773,7 +1860,7 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
       seenSingles.add(sKey);
       const sTracks = hasAlb ? tracks.filter(x => isTrackSingle(x) && x.album === t.album).sort(compareAlbumTracks) : [t];
       const primary = sTracks[0] || t;
-      const sYear = (sTracks.find(x => x.year) || {}).year || '';
+      const sYear = getEarliestReleaseInfo(sTracks).year;
       items.push({
         kind: 'single',
         title: hasAlb ? primary.album : primary.title,
@@ -1786,7 +1873,7 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
       if (seenAlbums.has(t.album)) return;
       seenAlbums.add(t.album);
       const grp = tracks.filter(x => !isTrackSingle(x) && x.album === t.album).sort(compareAlbumTracks);
-      const albYear = (grp.find(x => x.year) || {}).year || '';
+      const albYear = getEarliestReleaseInfo(grp).year;
       items.push({
         kind: 'album',
         title: t.album,
@@ -1949,7 +2036,7 @@ function compareAlbumTracks(a, b) {
 }
 
 async function readMp4ExtraTags(blob) {
-  const out = { releaseType: '', discSubtitle: '', disc: 0, related: '' };
+  const out = { releaseType: '', discSubtitle: '', disc: 0, related: '', instruments: '' };
   if (!blob || typeof blob.arrayBuffer !== 'function') return out;
   try {
     // Sprawdź czy plik ma nagłówek MP4/M4A ('ftyp')
@@ -2007,6 +2094,8 @@ async function readMp4ExtraTags(blob) {
           if (dataStr) out.discSubtitle = dataStr;
         } else if (!out.related && nLow === 'related') {
           if (dataStr) out.related = dataStr;
+        } else if (!out.instruments && nLow === 'instruments') {
+          if (dataStr) out.instruments = dataStr;
         }
       }
     }
@@ -2035,6 +2124,7 @@ function readTags(file) {
         discRaw: '',
         discSubtitle: '',
         related: '',
+        instruments: '',
         cover: null
       });
     }
@@ -2060,6 +2150,7 @@ function readTags(file) {
         const releaseType = decodeReleaseType(t);
         const discInfo = decodeDiscInfo(t);
         const relatedVal = decodeRelated(t);
+        const instrumentsVal = decodeInstruments(t);
         const year = decodeYear(t);
         const releaseDate = decodeReleaseDate(t);
         const lyrics = extractLyricsFromTags(t);
@@ -2089,6 +2180,7 @@ function readTags(file) {
           discRaw: discInfo.discRaw || ((extra && extra.disc) ? String(extra.disc) : ''),
           discSubtitle: discInfo.discSubtitle || (extra && extra.discSubtitle) || '',
           related: relatedVal || (extra && extra.related) || '',
+          instruments: instrumentsVal || (extra && extra.instruments) || '',
           cover: coverBlob
         });
 
@@ -2111,6 +2203,7 @@ function readTags(file) {
         discRaw: '',
         discSubtitle: '',
         related: '',
+        instruments: '',
         cover: null
       })
     });
@@ -2157,6 +2250,7 @@ async function saveFiles(fileList) {
         discRaw: meta.discRaw,
         discSubtitle: meta.discSubtitle,
         related: meta.related,
+        instruments: meta.instruments,
         isSingleOverride: null,
         metaVersion: META_VERSION,
         cover: meta.cover,
@@ -2209,6 +2303,7 @@ async function refreshMetadataForTracks(ids, showProgress = false) {
         record.discRaw = meta.discRaw;
         record.discSubtitle = meta.discSubtitle;
         record.related = meta.related;
+        record.instruments = meta.instruments;
         record.year = meta.year;
         record.releaseDate = meta.releaseDate;
         record.duration = duration || record.duration || 0;
@@ -2400,6 +2495,7 @@ async function loadTrackList() {
           discRaw: v.discRaw || '',
           discSubtitle: v.discSubtitle || '',
           related: v.related || '',
+          instruments: v.instruments || '',
           isSingleOverride: v.isSingleOverride !== undefined ? v.isSingleOverride : null,
           hasCover: Boolean(v.hasCover)
         });
@@ -2572,6 +2668,13 @@ function restorePlaybackState() {
 function openCreditsModalForTrack(track) {
   if (!track) return;
   const box = document.getElementById('credits-content');
+  const instHtml = track.instruments && String(track.instruments).trim()
+    ? `
+    <div class="credits-box">
+      <div class="credits-label">Instrumenty</div>
+      <div class="credits-value">${track.instruments}</div>
+    </div>`
+    : '';
   box.innerHTML = `
     <div class="credits-box">
       <div class="credits-label">Utwór</div>
@@ -2585,6 +2688,7 @@ function openCreditsModalForTrack(track) {
       <div class="credits-label">PRODUKCJA</div>
       <div class="credits-value">${track.composer || 'Brak danych w metadanych pliku'}</div>
     </div>
+    ${instHtml}
   `;
   openSheet('sheet-credits');
 }
@@ -3145,7 +3249,7 @@ function groupSingleTracks(singlePool) {
     const primary = grp.tracks[0];
     grp.primaryTrack = primary;
     grp.albumArtist = primary ? primary.albumArtist : '';
-    grp.year = (grp.tracks.find(t => t.year) || {}).year || '';
+    grp.year = getEarliestReleaseInfo(grp.tracks).year;
     grp.coverSrc = grp.isAlbumGroup
       ? getAlbumCoverSrc(grp.albumName, grp.tracks)
       : (primary && primary.hasCover ? `./local-cover/${primary.id}` : null);
@@ -3256,11 +3360,9 @@ function renderDiscGroupedTracklist(trackList, sampleAlbumArtist, container, int
     discMap.get(key).items.push({ track, globalIdx });
   });
 
-  const showDiscHeaders = discGroups.length > 1 || discGroups.some(g => Boolean(g.customLbl));
-
   discGroups.forEach((grp) => {
-    if (showDiscHeaders) {
-      const discLabel = grp.customLbl || `Płyta ${grp.discNum}`;
+    if (grp.customLbl) {
+      const discLabel = grp.customLbl;
       const discTracks = grp.items.map(x => x.track);
       const discHeader = document.createElement('div');
       discHeader.className = 'disc-section-header';
@@ -3398,8 +3500,8 @@ function renderAlbumGrid(albumTracksPool, container, fromArtist = null, interact
 
   // Sortowanie albumów od najnowszego roku, potem alfabetycznie
   const entries = [...albumGroups.entries()].sort((a, b) => {
-    const yearA = parseInt((a[1].find(t => t.year) || {}).year || '0', 10);
-    const yearB = parseInt((b[1].find(t => t.year) || {}).year || '0', 10);
+    const yearA = parseInt(getEarliestReleaseInfo(a[1]).year || '0', 10);
+    const yearB = parseInt(getEarliestReleaseInfo(b[1]).year || '0', 10);
     if (yearB !== yearA) return yearB - yearA;
     return a[0].localeCompare(b[0]);
   });
@@ -3407,7 +3509,7 @@ function renderAlbumGrid(albumTracksPool, container, fromArtist = null, interact
   entries.forEach(([albumName, groupTracks]) => {
     const sorted = [...groupTracks].sort(compareAlbumTracks);
     const coverSrc = getAlbumCoverSrc(albumName, sorted);
-    const albumYear = (sorted.find(t => t.year) || {}).year || '';
+    const albumYear = getEarliestReleaseInfo(sorted).year;
     const card = document.createElement('div');
     card.className = 'album-grid-card';
     const coverHtml = coverSrc
@@ -3625,8 +3727,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     const durSummary = formatTotalDuration(totalDuration);
     const countSummary = pluralPL(singleTracks.length, 'utwór', 'utwory', 'utworów');
     const line1 = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
-    const dateTrack = singleTracks.find(t => t.releaseDate) || singleTracks.find(t => t.year) || {};
-    const dateLine = dateTrack.releaseDate || dateTrack.year || '';
+    const dateLine = getEarliestReleaseInfo(singleTracks).releaseDate;
 
     const footer = document.createElement('div');
     footer.className = 'album-footer-row';
@@ -3723,8 +3824,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       const durSummary = formatTotalDuration(totalDuration);
       const countSummary = pluralPL(albumTracks.length, 'utwór', 'utwory', 'utworów');
       const line1 = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
-      const dateTrack = albumTracks.find(t => t.releaseDate) || albumTracks.find(t => t.year) || {};
-      const dateLine = dateTrack.releaseDate || dateTrack.year || '';
+      const dateLine = getEarliestReleaseInfo(albumTracks).releaseDate;
 
       const footer = document.createElement('div');
       footer.className = 'album-footer-row';
