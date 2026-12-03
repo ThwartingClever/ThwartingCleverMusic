@@ -1,6 +1,6 @@
 :root {
-  --accent: var(--accent);
-  --accent-soft: var(--accent-soft);
+  --accent: #fa2d48;
+  --accent-soft: rgba(250, 45, 72, 0.14);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
