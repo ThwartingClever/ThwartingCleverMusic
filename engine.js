@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v52';
+const APP_VERSION = 'v53';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -33,12 +33,14 @@ const timeRemainingEl = document.getElementById('time-remaining');
 const statusEl = document.getElementById('status');
 
 const libCurrLayer = document.getElementById('lib-curr-layer');
+const libCurrInner = libCurrLayer ? libCurrLayer.querySelector('.lib-layer-inner') : null;
 const libBg = document.getElementById('lib-bg');
 const libHeader = document.getElementById('lib-header');
 const libTitle = document.getElementById('lib-title');
 const libContent = document.getElementById('lib-content');
 
 const libPrevLayer = document.getElementById('lib-prev-layer');
+const libPrevInner = libPrevLayer ? libPrevLayer.querySelector('.lib-layer-inner') : null;
 const libPrevBg = document.getElementById('lib-prev-bg');
 const libPrevTitle = document.getElementById('lib-prev-title');
 const libPrevContent = document.getElementById('lib-prev-content');
@@ -1334,6 +1336,12 @@ function updateMiniPlayer() {
   const shouldShow = Boolean(track && activeTab !== 'player');
   miniPlayerEl.classList.toggle('visible', shouldShow);
   document.body.classList.toggle('has-mini-player', shouldShow);
+  if (libCurrInner) {
+    requestAnimationFrame(() => {
+      updateLibScrollLock(libState, libCurrInner);
+      syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+    });
+  }
   if (!track) return;
 
   if (miniTitleEl) miniTitleEl.textContent = track.title || '';
@@ -3550,10 +3558,61 @@ function getPreviousLibState(state) {
 
 let pushAnimTimer = null;
 
+
+function syncRelatedBgCut(innerEl, bgEl, layerEl) {
+  if (!bgEl || !layerEl) return;
+  const rel = innerEl ? innerEl.querySelector('.related-section') : null;
+  if (!rel || !bgEl.classList.contains('active')) {
+    layerEl.classList.remove('has-related');
+    bgEl.style.clipPath = '';
+    bgEl.style.webkitClipPath = '';
+    return;
+  }
+  layerEl.classList.add('has-related');
+  const layerRect = layerEl.getBoundingClientRect();
+  const relRect = rel.getBoundingClientRect();
+  const cutY = Math.max(0, Math.round(relRect.top - layerRect.top));
+  const layerH = Math.max(1, Math.round(layerRect.height || window.innerHeight));
+  const bottomInset = Math.max(0, layerH - cutY);
+  const clipVal = bottomInset > 0 ? `inset(0px 0px ${bottomInset}px 0px)` : '';
+  bgEl.style.clipPath = clipVal;
+  bgEl.style.webkitClipPath = clipVal;
+}
+
+function updateLibScrollLock(state, innerEl) {
+  if (!innerEl || !state) return;
+  if (state.screen === 'root') {
+    innerEl.classList.add('no-scroll');
+    innerEl.scrollTop = 0;
+    return;
+  }
+  const isListScreen =
+    (state.screen === 'artists' && !state.filter) ||
+    (state.screen === 'albums' && !state.filter) ||
+    state.screen === 'eps' ||
+    state.screen === 'songs';
+
+  if (isListScreen) {
+    innerEl.classList.remove('no-scroll');
+    const fits = innerEl.scrollHeight <= innerEl.clientHeight + 2;
+    innerEl.classList.toggle('no-scroll', fits);
+    if (fits) innerEl.scrollTop = 0;
+  } else {
+    innerEl.classList.remove('no-scroll');
+  }
+}
+
+if (libCurrInner) {
+  libCurrInner.addEventListener('scroll', () => {
+    syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+  }, { passive: true });
+}
+
 function pushLibState(nextState) {
   libState = nextState;
   renderLibrary();
-  window.scrollTo(0, 0);
+  if (libCurrInner) libCurrInner.scrollTop = 0;
+  syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
   if (libCurrLayer) {
     if (pushAnimTimer) clearTimeout(pushAnimTimer);
     libCurrLayer.classList.remove('anim-push-in');
@@ -3973,6 +4032,12 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
 
 function renderLibrary() {
   renderLibraryInto(libState, libTitle, libContent, libBg, libCurrLayer, true);
+  updateLibScrollLock(libState, libCurrInner);
+  syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+  requestAnimationFrame(() => {
+    updateLibScrollLock(libState, libCurrInner);
+    syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+  });
 }
 
 // Interaktywny gest cofania w Bibliotece (w stylu iOS — podgląd poprzedniego ekranu za palcem)
@@ -4039,6 +4104,9 @@ function renderLibrary() {
         isSwiping = true;
         pendingPrevState = prev;
         renderLibraryInto(prev, libPrevTitle, libPrevContent, libPrevBg, libPrevLayer, false);
+        if (libPrevInner) libPrevInner.scrollTop = 0;
+        updateLibScrollLock(prev, libPrevInner);
+        syncRelatedBgCut(libPrevInner, libPrevBg, libPrevLayer);
         libPrevLayer.classList.add('active');
         libCurrLayer.classList.add('swiping');
         libCurrLayer.style.transition = 'none';
@@ -4087,7 +4155,8 @@ function renderLibrary() {
         libState = targetState;
         resetLayers();
         renderLibrary();
-        window.scrollTo(0, 0);
+        if (libCurrInner) libCurrInner.scrollTop = 0;
+        syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
       }, 245);
     } else {
       libCurrLayer.style.transform = 'translate3d(0, 0, 0)';
@@ -4645,7 +4714,11 @@ function updateTitleMarquee() {
   });
 }
 
-window.addEventListener('resize', updateTitleMarquee);
+window.addEventListener('resize', () => {
+  updateTitleMarquee();
+  updateLibScrollLock(libState, libCurrInner);
+  syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+});
 
 // Start
 updateLyricsButtonState();
