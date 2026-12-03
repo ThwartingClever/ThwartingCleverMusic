@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 const META_VERSION = 48;
 let isBackfillingMeta = false;
 
@@ -1376,11 +1376,15 @@ function loadRecentlyPlayed() {
 function recordRecentlyPlayed(track) {
   if (!track) return;
   const isSingle = isTrackSingle(track);
+  const hasSingleAlbum = isSingle && track.album && track.album !== 'Bez albumu';
   const entry = isSingle
-    ? { kind: 'single', id: track.id }
+    ? (hasSingleAlbum ? { kind: 'single', album: track.album, id: track.id } : { kind: 'single', id: track.id })
     : { kind: 'album', album: track.album };
   const list = loadRecentlyPlayed().filter(item => {
-    if (entry.kind === 'single') return !(item.kind === 'single' && item.id === entry.id);
+    if (entry.kind === 'single') {
+      if (entry.album && item.kind === 'single' && item.album === entry.album) return false;
+      return !(item.kind === 'single' && item.id === entry.id);
+    }
     return !(item.kind === 'album' && item.album === entry.album);
   });
   list.unshift(entry);
@@ -1398,14 +1402,18 @@ function renderHome() {
   const validItems = [];
   for (const item of recent) {
     if (item.kind === 'single') {
-      const tr = tracks.find(t => t.id === item.id);
+      const tr = tracks.find(t => t.id === item.id) || (item.album ? tracks.find(t => isTrackSingle(t) && t.album === item.album) : null);
       if (tr) {
+        const hasAlb = Boolean(tr.album && tr.album !== 'Bez albumu');
+        const sTracks = hasAlb ? tracks.filter(t => isTrackSingle(t) && t.album === tr.album).sort(compareAlbumTracks) : [tr];
+        const primary = sTracks[0] || tr;
         validItems.push({
           kind: 'single',
-          title: (tr.album && tr.album !== 'Bez albumu') ? tr.album : tr.title,
-          sub: tr.albumArtist,
-          coverSrc: tr.hasCover ? `./local-cover/${tr.id}` : null,
-          track: tr
+          title: hasAlb ? primary.album : primary.title,
+          sub: primary.albumArtist,
+          coverSrc: hasAlb ? getAlbumCoverSrc(primary.album, sTracks) : (primary.hasCover ? `./local-cover/${primary.id}` : null),
+          track: primary,
+          tracks: sTracks
         });
       }
     } else if (item.kind === 'album') {
@@ -1512,7 +1520,7 @@ document.querySelectorAll('.nav-item').forEach(btn => {
 // ================= STATYSTYKI (ZAKŁADKA ZARZĄDZAJ) =================
 function renderManageStats() {
   const songsCount = tracks.length;
-  const singlesCount = tracks.filter(t => isTrackSingle(t)).length;
+  const singlesCount = groupSingleTracks(tracks.filter(t => isTrackSingle(t))).length;
   const albumSet = new Set();
   const artistSet = new Set();
   tracks.forEach(t => {
@@ -1759,14 +1767,20 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
 
   matched.forEach(t => {
     if (isTrackSingle(t)) {
-      if (seenSingles.has(t.id)) return;
-      seenSingles.add(t.id);
+      const hasAlb = Boolean(t.album && t.album !== 'Bez albumu');
+      const sKey = hasAlb ? `album::${t.album.toLowerCase()}` : `track::${t.id}`;
+      if (seenSingles.has(sKey)) return;
+      seenSingles.add(sKey);
+      const sTracks = hasAlb ? tracks.filter(x => isTrackSingle(x) && x.album === t.album).sort(compareAlbumTracks) : [t];
+      const primary = sTracks[0] || t;
+      const sYear = (sTracks.find(x => x.year) || {}).year || '';
       items.push({
         kind: 'single',
-        title: (t.album && t.album !== 'Bez albumu') ? t.album : t.title,
-        sub: t.year || t.albumArtist,
-        coverSrc: t.hasCover ? `./local-cover/${t.id}` : null,
-        track: t
+        title: hasAlb ? primary.album : primary.title,
+        sub: sYear || primary.albumArtist,
+        coverSrc: hasAlb ? getAlbumCoverSrc(primary.album, sTracks) : (primary.hasCover ? `./local-cover/${primary.id}` : null),
+        track: primary,
+        tracks: sTracks
       });
     } else {
       if (seenAlbums.has(t.album)) return;
@@ -3105,6 +3119,195 @@ function attachLongPressMenu(el, payload, onTap) {
   );
 }
 
+
+function groupSingleTracks(singlePool) {
+  const groups = [];
+  const map = new Map();
+  (singlePool || []).forEach(t => {
+    const hasAlbumName = Boolean(t.album && t.album !== 'Bez albumu');
+    const key = hasAlbumName ? `album::${t.album.toLowerCase()}` : `track::${t.id}`;
+    if (!map.has(key)) {
+      const grp = {
+        key,
+        title: hasAlbumName ? t.album : t.title,
+        isAlbumGroup: hasAlbumName,
+        albumName: hasAlbumName ? t.album : '',
+        tracks: []
+      };
+      map.set(key, grp);
+      groups.push(grp);
+    }
+    map.get(key).tracks.push(t);
+  });
+
+  groups.forEach(grp => {
+    grp.tracks.sort(compareAlbumTracks);
+    const primary = grp.tracks[0];
+    grp.primaryTrack = primary;
+    grp.albumArtist = primary ? primary.albumArtist : '';
+    grp.year = (grp.tracks.find(t => t.year) || {}).year || '';
+    grp.coverSrc = grp.isAlbumGroup
+      ? getAlbumCoverSrc(grp.albumName, grp.tracks)
+      : (primary && primary.hasCover ? `./local-cover/${primary.id}` : null);
+  });
+  return groups;
+}
+
+function renderSingleList(singlePool, container, options = {}) {
+  const {
+    showYearInsteadOfArtist = false,
+    hideDuration = false,
+    fromArtist = null,
+    interactive = true,
+    extraUlClass = '',
+    sortByYearDesc = false,
+    onSingleClick = null
+  } = options;
+
+  let groups = groupSingleTracks(singlePool);
+  if (groups.length === 0) return false;
+
+  if (sortByYearDesc) {
+    groups.sort((a, b) => {
+      const yA = parseInt(a.year || '0', 10);
+      const yB = parseInt(b.year || '0', 10);
+      if (yB !== yA) return yB - yA;
+      return a.title.localeCompare(b.title);
+    });
+  }
+
+  const current = getCurrentTrack();
+  const ul = document.createElement('ul');
+  ul.className = extraUlClass ? `item-list ${extraUlClass}` : 'item-list';
+
+  groups.forEach(grp => {
+    const li = document.createElement('li');
+    const isAct = Boolean(current && grp.tracks.some(t => t.id === current.id));
+    if (isAct) li.className = 'active';
+    const thumb = grp.coverSrc
+      ? `<img class="item-thumb" src="${grp.coverSrc}" alt="">`
+      : `<div class="item-thumb"></div>`;
+
+    let subText = '';
+    if (showYearInsteadOfArtist) {
+      subText = grp.year || '';
+    } else {
+      subText = grp.tracks.length > 1 ? grp.albumArtist : formatTrackArtist(grp.primaryTrack);
+    }
+    const subHtml = subText ? `<div class="item-sub">${subText}</div>` : '';
+
+    let rightHtml = '';
+    if (!hideDuration) {
+      if (grp.tracks.length === 1 && grp.primaryTrack.duration > 0) {
+        rightHtml = `<span class="track-duration">${formatTime(grp.primaryTrack.duration)}</span>`;
+      } else if (grp.tracks.length > 1) {
+        rightHtml = '<span class="chevron" style="color:rgba(255,255,255,0.3)">›</span>';
+      }
+    }
+
+    li.innerHTML = `${thumb}<div class="item-info"><div class="item-title">${grp.title}</div>${subHtml}</div>${rightHtml}`;
+
+    if (interactive) {
+      const payload = grp.tracks.length > 1
+        ? { title: grp.title, items: grp.tracks, track: null, kind: 'album', showCredits: false }
+        : { title: grp.primaryTrack.title, items: [grp.primaryTrack], track: grp.primaryTrack, kind: 'track', showCredits: true };
+
+      attachLongPressMenu(
+        li,
+        payload,
+        () => {
+          if (onSingleClick) {
+            onSingleClick(grp);
+          } else {
+            const nextState = { screen: 'single', filter: grp.primaryTrack.id, fromArtist };
+            if (document.getElementById('view-library').classList.contains('active')) {
+              pushLibState(nextState);
+            } else {
+              libState = nextState;
+              switchTab('library');
+            }
+          }
+        }
+      );
+    }
+    ul.appendChild(li);
+  });
+
+  container.appendChild(ul);
+  return true;
+}
+
+function renderDiscGroupedTracklist(trackList, sampleAlbumArtist, container, interactive = true) {
+  const current = getCurrentTrack();
+  let totalDuration = 0;
+
+  const discGroups = [];
+  const discMap = new Map();
+  trackList.forEach((track, globalIdx) => {
+    if (track.duration > 0) totalDuration += track.duration;
+    const customLbl = getCustomDiscLabel(track);
+    const discNum = track.disc || 1;
+    const key = `${discNum}::${customLbl}`;
+    if (!discMap.has(key)) {
+      const grp = { discNum, customLbl, items: [] };
+      discMap.set(key, grp);
+      discGroups.push(grp);
+    }
+    discMap.get(key).items.push({ track, globalIdx });
+  });
+
+  const showDiscHeaders = discGroups.length > 1 || discGroups.some(g => Boolean(g.customLbl));
+
+  discGroups.forEach((grp) => {
+    if (showDiscHeaders) {
+      const discLabel = grp.customLbl || `Płyta ${grp.discNum}`;
+      const discTracks = grp.items.map(x => x.track);
+      const discHeader = document.createElement('div');
+      discHeader.className = 'disc-section-header';
+      discHeader.textContent = discLabel;
+      if (interactive) {
+        attachLongPressMenu(
+          discHeader,
+          { title: discLabel, items: discTracks, track: null, kind: 'album', showCredits: false },
+          () => startQueue(discTracks, 0, false)
+        );
+      }
+      container.appendChild(discHeader);
+    }
+
+    const ul = document.createElement('ul');
+    ul.className = 'album-tracklist';
+    grp.items.forEach(({ track, globalIdx }, localIdx) => {
+      const li = document.createElement('li');
+      const isAct = Boolean(current && current.id === track.id);
+      if (isAct) li.className = 'active';
+      const num = track.track < 999 ? track.track : localIdx + 1;
+      const sub = (track.artist !== sampleAlbumArtist || Boolean(getFormattedProducers(track))) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
+      const dispDur = getTrackDisplayDuration(track);
+      const durHtml = dispDur ? `<span class="track-duration">${dispDur}</span>` : '';
+      li.innerHTML = `
+        <span class="track-num">${isAct ? getEqBarsHtml() : num}</span>
+        <div class="item-info">
+          <div class="item-title">${track.title}</div>
+          ${sub}
+        </div>
+        ${durHtml}
+      `;
+      if (interactive) {
+        attachLongPressMenu(
+          li,
+          { title: track.title, items: [track], track, kind: 'track', showCredits: true },
+          () => startQueue(trackList, globalIdx, false)
+        );
+      }
+      ul.appendChild(li);
+    });
+    container.appendChild(ul);
+  });
+
+  return totalDuration;
+}
+
 function renderTrackItems(list, container, onPick, showCredits = false) {
   const current = getCurrentTrack();
   const ul = document.createElement('ul');
@@ -3336,11 +3539,16 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
     if (singles.length === 0) {
       contentTarget.innerHTML = '<p style="color:rgba(255,255,255,0.45);margin-top:20px;">Brak singli.</p>';
     } else {
-      renderTrackItems(singles, contentTarget, interactive ? null : () => {}, false);
+      renderSingleList(singles, contentTarget, {
+        showYearInsteadOfArtist: false,
+        hideDuration: false,
+        fromArtist: null,
+        interactive
+      });
     }
   } else if (state.screen === 'single') {
-    const track = tracks.find(t => t.id === state.filter);
-    if (!track) {
+    const anchorTrack = tracks.find(t => t.id === state.filter);
+    if (!anchorTrack) {
       if (interactive) {
         libState = { screen: 'songs', filter: null, fromArtist: null };
         renderLibrary();
@@ -3348,24 +3556,32 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       return;
     }
     titleTarget.style.display = 'none';
-    const coverSrc = track.hasCover ? `./local-cover/${track.id}` : null;
+    const hasAlbumName = Boolean(anchorTrack.album && anchorTrack.album !== 'Bez albumu');
+    const singleTracks = hasAlbumName
+      ? tracks.filter(t => isTrackSingle(t) && t.album === anchorTrack.album).sort(compareAlbumTracks)
+      : [anchorTrack];
+    const sample = singleTracks[0] || anchorTrack;
+
+    const coverSrc = hasAlbumName
+      ? getAlbumCoverSrc(sample.album, singleTracks)
+      : (sample.hasCover ? `./local-cover/${sample.id}` : null);
     setMesh(coverSrc);
 
-    const rawGenre = (track.genre && !/^\d+$/.test(String(track.genre).trim())) ? track.genre : '';
+    const rawGenre = (singleTracks.find(t => t.genre && !/^\d+$/.test(String(t.genre).trim())) || {}).genre || '';
     const genreHtml = (showGenre && rawGenre) ? `<p class="album-hero-genre">${rawGenre}</p>` : '';
     const hero = document.createElement('div');
     hero.className = 'album-hero';
     const coverHtml = coverSrc
-      ? `<img class="album-hero-cover" src="${coverSrc}" alt="">`
-      : `<div class="album-hero-cover"></div>`;
-    const singleAlbumTitle = (track.album && track.album !== 'Bez albumu') ? track.album : track.title;
+      ? `<img class="album-hero-cover" data-role="single-hero-cover" src="${coverSrc}" alt="">`
+      : `<div class="album-hero-cover" data-role="single-hero-cover"></div>`;
+    const singleAlbumTitle = hasAlbumName ? sample.album : sample.title;
     const playSingleBtnHtml = hidePlayBtn
       ? ''
       : '<button class="album-play-btn" data-role="btn-play-single">▶ Odtwórz</button>';
     hero.innerHTML = `
       ${coverHtml}
       <h2 class="album-hero-title${hidePlayBtn ? ' clickable' : ''}" data-role="single-hero-title">${singleAlbumTitle}</h2>
-      <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="single-hero-artist">${track.albumArtist}</p>
+      <p class="album-hero-artist clickable${genreHtml ? '' : ' no-genre'}" data-role="single-hero-artist">${sample.albumArtist}</p>
       ${genreHtml}
       ${playSingleBtnHtml}
     `;
@@ -3376,52 +3592,41 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       if (singleArtistEl) {
         bindTouchHighlight(singleArtistEl);
         singleArtistEl.onclick = () => {
-          pushLibState({ screen: 'artists', filter: track.albumArtist, fromArtist: null });
+          pushLibState({ screen: 'artists', filter: sample.albumArtist, fromArtist: null });
         };
+      }
+
+      if (hasAlbumName) {
+        const heroCoverEl = hero.querySelector('[data-role="single-hero-cover"]');
+        attachLongPressCallback(
+          heroCoverEl,
+          () => openAlbumCoverPicker(sample.album, singleTracks),
+          null
+        );
       }
 
       const playSingleTarget = hidePlayBtn
         ? hero.querySelector('[data-role="single-hero-title"]')
         : hero.querySelector('[data-role="btn-play-single"]');
       if (playSingleTarget) {
+        const playPayload = singleTracks.length > 1
+          ? { title: singleAlbumTitle, items: singleTracks, track: null, kind: 'album', showCredits: false }
+          : { title: sample.title, items: [sample], track: sample, kind: 'track', showCredits: true };
         attachLongPressMenu(
           playSingleTarget,
-          { title: track.title, items: [track], track, kind: 'track', showCredits: true },
-          () => startQueue([track], 0, false)
+          playPayload,
+          () => startQueue(singleTracks, 0, false)
         );
       }
     }
 
-    const current = getCurrentTrack();
-    const ul = document.createElement('ul');
-    ul.className = 'album-tracklist';
-    const li = document.createElement('li');
-    const isAct = Boolean(current && current.id === track.id);
-    if (isAct) li.className = 'active';
-    const dispDur = getTrackDisplayDuration(track);
-    const durHtml = dispDur ? `<span class="track-duration">${dispDur}</span>` : '';
-    const singleSub = (track.artist !== track.albumArtist || Boolean(getFormattedProducers(track))) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
-    li.innerHTML = `
-      <span class="track-num">${isAct ? getEqBarsHtml() : '1'}</span>
-      <div class="item-info">
-        <div class="item-title">${track.title}</div>
-        ${singleSub}
-      </div>
-      ${durHtml}
-    `;
-    if (interactive) {
-      attachLongPressMenu(
-        li,
-        { title: track.title, items: [track], track, kind: 'track', showCredits: true },
-        () => startQueue([track], 0, false)
-      );
-    }
-    ul.appendChild(li);
-    contentTarget.appendChild(ul);
+    const totalDuration = renderDiscGroupedTracklist(singleTracks, sample.albumArtist, contentTarget, interactive);
 
-    const durSummary = formatTotalDuration(track.duration);
-    const line1 = durSummary ? `1 utwór, ${durSummary}` : '1 utwór';
-    const dateLine = track.releaseDate || track.year || '';
+    const durSummary = formatTotalDuration(totalDuration);
+    const countSummary = pluralPL(singleTracks.length, 'utwór', 'utwory', 'utworów');
+    const line1 = durSummary ? `${countSummary}, ${durSummary}` : countSummary;
+    const dateTrack = singleTracks.find(t => t.releaseDate) || singleTracks.find(t => t.year) || {};
+    const dateLine = dateTrack.releaseDate || dateTrack.year || '';
 
     const footer = document.createElement('div');
     footer.className = 'album-footer-row';
@@ -3430,6 +3635,9 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
     `;
     contentTarget.appendChild(footer);
+    if (hasAlbumName) {
+      renderRelatedSection(sample.album, contentTarget, interactive);
+    }
   } else if (state.screen === 'eps') {
     clearMesh();
     titleTarget.textContent = 'Minialbumy';
@@ -3510,73 +3718,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         }
       }
 
-      const current = getCurrentTrack();
-      let totalDuration = 0;
-
-      // Grupowanie utworów według płyt (DISCNUMBER / DISCSUBTITLE)
-      const discGroups = [];
-      const discMap = new Map();
-      albumTracks.forEach((track, globalIdx) => {
-        if (track.duration > 0) totalDuration += track.duration;
-        const customLbl = getCustomDiscLabel(track);
-        const discNum = track.disc || 1;
-        const key = `${discNum}::${customLbl}`;
-        if (!discMap.has(key)) {
-          const grp = { discNum, customLbl, items: [] };
-          discMap.set(key, grp);
-          discGroups.push(grp);
-        }
-        discMap.get(key).items.push({ track, globalIdx });
-      });
-
-      const showDiscHeaders = discGroups.length > 1 || discGroups.some(g => Boolean(g.customLbl));
-
-      discGroups.forEach((grp) => {
-        if (showDiscHeaders) {
-          const discLabel = grp.customLbl || `Płyta ${grp.discNum}`;
-          const discTracks = grp.items.map(x => x.track);
-          const discHeader = document.createElement('div');
-          discHeader.className = 'disc-section-header';
-          discHeader.textContent = discLabel;
-          if (interactive) {
-            attachLongPressMenu(
-              discHeader,
-              { title: discLabel, items: discTracks, track: null, kind: 'album', showCredits: false },
-              () => startQueue(discTracks, 0, false)
-            );
-          }
-          contentTarget.appendChild(discHeader);
-        }
-
-        const ul = document.createElement('ul');
-        ul.className = 'album-tracklist';
-        grp.items.forEach(({ track, globalIdx }, localIdx) => {
-          const li = document.createElement('li');
-          const isAct = Boolean(current && current.id === track.id);
-          if (isAct) li.className = 'active';
-          const num = track.track < 999 ? track.track : localIdx + 1;
-          const sub = (track.artist !== sample.albumArtist || Boolean(getFormattedProducers(track))) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
-          const dispDur = getTrackDisplayDuration(track);
-          const durHtml = dispDur ? `<span class="track-duration">${dispDur}</span>` : '';
-          li.innerHTML = `
-            <span class="track-num">${isAct ? getEqBarsHtml() : num}</span>
-            <div class="item-info">
-              <div class="item-title">${track.title}</div>
-              ${sub}
-            </div>
-            ${durHtml}
-          `;
-          if (interactive) {
-            attachLongPressMenu(
-              li,
-              { title: track.title, items: [track], track, kind: 'track', showCredits: true },
-              () => startQueue(albumTracks, globalIdx, false)
-            );
-          }
-          ul.appendChild(li);
-        });
-        contentTarget.appendChild(ul);
-      });
+      const totalDuration = renderDiscGroupedTracklist(albumTracks, sample.albumArtist, contentTarget, interactive);
 
       const durSummary = formatTotalDuration(totalDuration);
       const countSummary = pluralPL(albumTracks.length, 'utwór', 'utwory', 'utworów');
@@ -3686,14 +3828,20 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         renderAlbumGrid(artistEpTracks, contentTarget, artistName, interactive, 'ep-grid');
       }
 
-      if (artistSingles.length > 0) {
+      const artistSingleGroups = groupSingleTracks(artistSingles);
+      if (artistSingleGroups.length > 0) {
         const lbl = document.createElement('div');
         lbl.className = 'lib-section-label';
         lbl.textContent = artistLabelSingle;
         contentTarget.appendChild(lbl);
-        renderTrackItems(artistSingles, contentTarget, interactive ? null : () => {}, false);
-        const lastUl = contentTarget.querySelector('ul.item-list:last-of-type');
-        if (lastUl) lastUl.classList.add('artist-singles-list');
+        renderSingleList(artistSingles, contentTarget, {
+          showYearInsteadOfArtist: true,
+          hideDuration: true,
+          fromArtist: artistName,
+          interactive,
+          extraUlClass: 'artist-singles-list',
+          sortByYearDesc: true
+        });
       }
 
       const topStatsParts = [];
@@ -3703,8 +3851,8 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       if (artistEpNames.size > 0) {
         topStatsParts.push(`${artistEpNames.size} EP`);
       }
-      if (artistSingles.length > 0) {
-        topStatsParts.push(`${artistSingles.length} SP`);
+      if (artistSingleGroups.length > 0) {
+        topStatsParts.push(`${artistSingleGroups.length} SP`);
       }
       const tracksLabel = artistTracks.length > 0
         ? pluralPL(artistTracks.length, 'utwór', 'utwory', 'utworów')
@@ -3971,7 +4119,12 @@ function renderSearch() {
     lbl.textContent = 'Single';
     searchResults.appendChild(lbl);
 
-    renderTrackItems(matchingSingles, searchResults, null, false);
+    renderSingleList(matchingSingles, searchResults, {
+      showYearInsteadOfArtist: false,
+      hideDuration: false,
+      fromArtist: null,
+      interactive: true
+    });
   }
 
   if (matchingTracks.length > 0) {
