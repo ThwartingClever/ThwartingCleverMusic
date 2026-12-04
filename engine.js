@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -549,9 +549,15 @@ function isTrackSingle(track) {
 }
 
 // ================= CHOWANIE STEROWANIA PRZY PRZEWIJANIU =================
+let lastControlsShownAt = 0;
+
 function setControlsHidden(hidden) {
+  const wasHidden = playerBottom.classList.contains('controls-hidden');
   playerBottom.classList.toggle('controls-hidden', hidden);
   viewPlayer.classList.toggle('controls-hidden', hidden);
+  if (wasHidden && !hidden) {
+    lastControlsShownAt = Date.now();
+  }
 }
 
 function showPlayerControls() {
@@ -575,10 +581,12 @@ function hidePlayerControlsTemporarily() {
 
 function setupScrollAutoHide(panelEl) {
   let touchStartY = 0;
+  let lastScrollTop = 0;
 
   panelEl.addEventListener('touchstart', (e) => {
     isPanelTouching = true;
     touchStartY = e.touches[0].clientY;
+    lastScrollTop = panelEl.scrollTop;
     if (panelEl === inlineQueueEl) cancelQueueIdleReset();
   }, { passive: true });
 
@@ -591,6 +599,7 @@ function setupScrollAutoHide(panelEl) {
 
   const endTouch = () => {
     isPanelTouching = false;
+    lastScrollTop = panelEl.scrollTop;
     if (playerBottom.classList.contains('controls-hidden')) {
       if (controlsHideTimer) clearTimeout(controlsHideTimer);
       controlsHideTimer = setTimeout(() => {
@@ -603,6 +612,10 @@ function setupScrollAutoHide(panelEl) {
   panelEl.addEventListener('touchcancel', endTouch, { passive: true });
 
   panelEl.addEventListener('scroll', () => {
+    const curTop = panelEl.scrollTop;
+    const moved = Math.abs(curTop - lastScrollTop);
+    lastScrollTop = curTop;
+
     if (panelEl === inlineLyricsEl) {
       if (panelEl.scrollLeft !== 0) panelEl.scrollLeft = 0;
       updateLyricsEdgeMask();
@@ -612,7 +625,12 @@ function setupScrollAutoHide(panelEl) {
         scheduleQueueIdleReset();
       }
     }
-    if (!isPanelTouching && Date.now() - lastAutoScrollAt < 650) return;
+    const now = Date.now();
+    if (!isPanelTouching) {
+      if (now - lastAutoScrollAt < 650) return;
+      if (now - lastControlsShownAt < 500) return;
+      if (moved < 1.5) return;
+    }
     hidePlayerControlsTemporarily();
   }, { passive: true });
 }
@@ -1024,8 +1042,9 @@ function renderLyrics(instant = true) {
   }
 }
 
-// Stała kotwica aktywnego wersu (ok. 76px od góry kontenera tekstu — dłuższy poprzedni wers zanika u góry)
-const LYRIC_ANCHOR_OFFSET = 74;
+// Stała kotwica aktywnego wersu (76px od góry kontenera tekstu — bezpiecznie poniżej górnej maski zanikania 54px)
+const LYRIC_ANCHOR_OFFSET = 76;
+let lyricSettleTimer = null;
 
 function syncLyrics(currentTime, forceScroll = false, instant = false) {
   if (parsedLyrics.length === 0 || playerMode !== 'lyrics') return;
@@ -1040,27 +1059,61 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
   }
 
   if (newIdx !== activeLyricIndex || forceScroll) {
-    if (activeLyricIndex >= 0) {
-      const prevEl = inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
-      if (prevEl) prevEl.classList.remove('active');
+    if (lyricSettleTimer) {
+      clearTimeout(lyricSettleTimer);
+      lyricSettleTimer = null;
     }
-    activeLyricIndex = newIdx;
-    if (activeLyricIndex >= 0) {
-      const currEl = inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`);
-      if (currEl) {
-        currEl.classList.add('active');
-        const maxScroll = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
-        const targetTop = Math.min(maxScroll, Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET));
-        lastAutoScrollAt = Date.now();
-        if (instant) {
-          inlineLyricsEl.scrollTop = targetTop;
-          inlineLyricsEl.scrollLeft = 0;
-          updateLyricsEdgeMask();
-        } else {
-          inlineLyricsEl.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
-          setTimeout(updateLyricsEdgeMask, 320);
-        }
+
+    const prevEl = activeLyricIndex >= 0
+      ? inlineLyricsEl.querySelector(`.lyric-line[data-idx="${activeLyricIndex}"]`)
+      : null;
+    const currEl = newIdx >= 0
+      ? inlineLyricsEl.querySelector(`.lyric-line[data-idx="${newIdx}"]`)
+      : null;
+
+    // Oblicz wysokość, o jaką skurczy się poprzedni wers nad nowym, żeby nowy wers nie wjechał pod górną maskę
+    let collapseAbove = 0;
+    if (prevEl && prevEl !== currEl && currEl && prevEl.offsetTop < currEl.offsetTop) {
+      if (prevEl.classList.contains('lyric-backing-only')) {
+        collapseAbove = prevEl.offsetHeight + 20;
+      } else {
+        prevEl.querySelectorAll('.lyric-backing').forEach(b => {
+          if (b.offsetHeight > 0) collapseAbove += b.offsetHeight + 4;
+        });
       }
+    }
+
+    if (prevEl) prevEl.classList.remove('active');
+    activeLyricIndex = newIdx;
+
+    if (currEl) {
+      currEl.classList.add('active');
+      const expectedOffsetTop = Math.max(0, currEl.offsetTop - collapseAbove);
+      const maxScroll = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
+      const targetTop = Math.min(maxScroll, Math.max(0, expectedOffsetTop - LYRIC_ANCHOR_OFFSET));
+      lastAutoScrollAt = Date.now();
+      if (instant) {
+        inlineLyricsEl.scrollTop = targetTop;
+        inlineLyricsEl.scrollLeft = 0;
+        updateLyricsEdgeMask();
+      } else {
+        inlineLyricsEl.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
+        setTimeout(updateLyricsEdgeMask, 320);
+      }
+
+      // Po zakończeniu animacji rozwijania/zwijania chórków (340ms) wyrównaj kotwicę, jeśli nastąpił dryf
+      const targetIdx = activeLyricIndex;
+      lyricSettleTimer = setTimeout(() => {
+        lyricSettleTimer = null;
+        if (playerMode !== 'lyrics' || isPanelTouching || activeLyricIndex !== targetIdx) return;
+        const settledMax = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
+        const settledTarget = Math.min(settledMax, Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET));
+        if (Math.abs(inlineLyricsEl.scrollTop - settledTarget) > 4) {
+          lastAutoScrollAt = Date.now();
+          inlineLyricsEl.scrollTo({ top: settledTarget, left: 0, behavior: 'smooth' });
+          setTimeout(updateLyricsEdgeMask, 260);
+        }
+      }, 370);
     } else {
       lastAutoScrollAt = Date.now();
       inlineLyricsEl.scrollTop = 0;
