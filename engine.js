@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -2510,7 +2510,7 @@ function resetPlayerToEmpty() {
   updateTitleMarquee();
   artistEl.textContent = 'Wybierz utwór z Biblioteki';
   coverArtEl.style.display = 'none';
-  coverPlaceholder.style.display = 'block';
+  coverPlaceholder.style.display = 'flex';
   resetMeshGradient();
   updateSeekUI(0);
   timeCurrentEl.textContent = '0:00';
@@ -2568,7 +2568,7 @@ async function deleteTracksByIds(ids, toastMsg = 'Usunięto z biblioteki') {
           updateMeshGradientFromCover(coverUrl);
         } else {
           coverArtEl.style.display = 'none';
-          coverPlaceholder.style.display = 'block';
+          coverPlaceholder.style.display = 'flex';
           resetMeshGradient();
         }
         savePlaybackState();
@@ -2796,7 +2796,7 @@ function restorePlaybackState() {
       updateMeshGradientFromCover(coverUrl);
     } else {
       coverArtEl.style.display = 'none';
-      coverPlaceholder.style.display = 'block';
+      coverPlaceholder.style.display = 'flex';
       resetMeshGradient();
     }
 
@@ -3037,7 +3037,7 @@ function updateUIForCurrentTrack(track, openPlayer = false) {
     updateMeshGradientFromCover(coverUrl);
   } else {
     coverArtEl.style.display = 'none';
-    coverPlaceholder.style.display = 'block';
+    coverPlaceholder.style.display = 'flex';
     resetMeshGradient();
   }
 
