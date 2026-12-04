@@ -2758,3 +2758,32 @@ html, body {
 .lyric-line.lyric-backing-only.active .lyric-backing {
   margin-top: 0;
 }
+
+
+/* ================= v57 STYLE UPDATES ================= */
+/* 1) Keep compact player middle height constant so showing/hiding controls never resizes scroll container or triggers hide/show loops */
+#view-player.active.compact,
+#view-player.active.compact.controls-hidden {
+  padding-bottom: calc(var(--nav-space) + 6px);
+  transition: none;
+}
+#inline-lyrics {
+  padding-bottom: 185px;
+  overflow-anchor: none;
+}
+#inline-queue .queue-upcoming-section {
+  padding-bottom: 175px;
+}
+
+/* 2) Anchor lyric line scaling to top-left & disable scroll anchoring so expanding backing vocals ALWAYS push next verses DOWN, never pushing/cutting main verse UP */
+.lyric-line {
+  transform-origin: left top;
+  overflow-anchor: none;
+}
+
+/* 3) Standalone parenthetical backing-only verse: no negative top margin so it stays safely below top fade mask */
+.lyric-line.lyric-backing-only.active {
+  max-height: 160px;
+  opacity: 1;
+  margin: 0 0 20px 0;
+}
