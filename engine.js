@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v55';
+const APP_VERSION = 'v56';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -57,6 +57,7 @@ let isSwitching = false;
 let currentArtworkUrl = null;
 let statusTimer = null;
 let libState = { screen: 'root', filter: null, fromArtist: null };
+let libHistory = [];
 
 // Tryb ekranu odtwarzania: 'cover' | 'lyrics' | 'queue'
 let playerMode = 'cover';
@@ -81,6 +82,10 @@ let hideAlbumArtistOnFeats = localStorage.getItem(STORAGE_HIDE_ALBUM_ARTIST_FEAT
 let artistLabelAlbum = localStorage.getItem(STORAGE_LABEL_ALBUM_KEY) || 'Albumy';
 let artistLabelEp = localStorage.getItem(STORAGE_LABEL_EP_KEY) || 'Minialbumy';
 let artistLabelSingle = localStorage.getItem(STORAGE_LABEL_SINGLE_KEY) || 'Single';
+if (artistLabelSingle === "7''") {
+  artistLabelSingle = '7"';
+  localStorage.setItem(STORAGE_LABEL_SINGLE_KEY, artistLabelSingle);
+}
 
 
 const DEFAULT_ACCENT_COLOR = '#fa2d48';
@@ -103,17 +108,34 @@ function updateDynamicFavicon(hexColor) {
   const touchLink = document.getElementById('app-touch-icon');
   if (!favLink && !touchLink) return;
 
+  if (String(hexColor || '').toLowerCase() === DEFAULT_ACCENT_COLOR) {
+    if (favLink) favLink.href = 'icon-192.png';
+    if (touchLink) touchLink.href = 'apple-touch-icon.png';
+    return;
+  }
+
   const paint = (img) => {
     try {
+      const size = 180;
+      const tmp = document.createElement('canvas');
+      tmp.width = size;
+      tmp.height = size;
+      const tctx = tmp.getContext('2d');
+      const pad = Math.round(size * 0.20);
+      const drawSize = size - pad * 2;
+      tctx.drawImage(img, pad - 2, pad, drawSize, drawSize);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle = hexColor;
+      tctx.fillRect(0, 0, size, size);
+
       const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
+      canvas.width = size;
+      canvas.height = size;
       const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, 128, 128);
-      ctx.drawImage(img, 0, 0, 128, 128);
-      ctx.globalCompositeOperation = 'source-in';
-      ctx.fillStyle = hexColor;
-      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(tmp, 0, 0);
+
       const dataUrl = canvas.toDataURL('image/png');
       if (favLink) favLink.href = dataUrl;
       if (touchLink) touchLink.href = dataUrl;
@@ -1562,19 +1584,13 @@ function renderHome() {
       attachLongPressMenu(
         card,
         { title: item.title, items: item.tracks, track: null, kind: 'album', showCredits: false },
-        () => {
-          libState = { screen: 'albums', filter: item.title, fromArtist: null };
-          switchTab('library');
-        }
+        () => openLibraryFromTab({ screen: 'albums', filter: item.title, fromArtist: null }, 'home')
       );
     } else {
       attachLongPressMenu(
         card,
         { title: item.track.title, items: [item.track], track: item.track, kind: 'track', showCredits: true },
-        () => {
-          libState = { screen: 'single', filter: item.track.id, fromArtist: null };
-          switchTab('library');
-        }
+        () => openLibraryFromTab({ screen: 'single', filter: item.track.id, fromArtist: null }, 'home')
       );
     }
     grid.appendChild(card);
@@ -1609,6 +1625,7 @@ document.querySelectorAll('.nav-item').forEach(btn => {
   btn.onclick = () => {
     const tab = btn.dataset.tab;
     if (tab === 'library' && document.getElementById('view-library').classList.contains('active')) {
+      libHistory = [];
       libState = { screen: 'root', filter: null, fromArtist: null };
       renderLibrary();
       return;
@@ -3213,6 +3230,7 @@ document.getElementById('opt-go-album').onclick = () => {
   const track = getCurrentTrack();
   if (!track) return;
   closeSheet('sheet-more');
+  libHistory = [];
   libState = { screen: 'albums', filter: track.album, fromArtist: null };
   switchTab('library');
 };
@@ -3221,6 +3239,7 @@ document.getElementById('opt-go-artist').onclick = () => {
   const track = getCurrentTrack();
   if (!track) return;
   closeSheet('sheet-more');
+  libHistory = [];
   libState = { screen: 'artists', filter: track.albumArtist, fromArtist: null };
   switchTab('library');
 };
@@ -3413,8 +3432,7 @@ function renderSingleList(singlePool, container, options = {}) {
             if (document.getElementById('view-library').classList.contains('active')) {
               pushLibState(nextState);
             } else {
-              libState = nextState;
-              switchTab('library');
+              openLibraryFromTab(nextState, getActiveTabName());
             }
           }
         }
@@ -3520,8 +3538,7 @@ function renderTrackItems(list, container, onPick, showCredits = false) {
           if (document.getElementById('view-library').classList.contains('active')) {
             pushLibState(nextSingleState);
           } else {
-            libState = nextSingleState;
-            switchTab('library');
+            openLibraryFromTab(nextSingleState, getActiveTabName());
           }
         } else {
           startQueue(list, idx, false);
@@ -3624,7 +3641,7 @@ function renderAlbumGrid(albumTracksPool, container, fromArtist = null, interact
   return true;
 }
 
-function getPreviousLibState(state) {
+function getDefaultPreviousLibState(state) {
   if (!state || state.screen === 'root') return null;
   if (state.screen === 'single') {
     return state.fromArtist
@@ -3641,6 +3658,37 @@ function getPreviousLibState(state) {
     return { screen: state.screen, filter: null, fromArtist: null };
   }
   return { screen: 'root', filter: null, fromArtist: null };
+}
+
+function getPreviousLibEntry() {
+  if (libHistory.length > 0) {
+    return libHistory[libHistory.length - 1];
+  }
+  const fallback = getDefaultPreviousLibState(libState);
+  return fallback ? { type: 'lib', state: fallback, scrollTop: 0 } : null;
+}
+
+function openLibraryFromTab(nextState, fromTab) {
+  if (fromTab === 'home' || fromTab === 'search') {
+    const srcView = document.getElementById(`view-${fromTab}`);
+    libHistory = [{ type: 'tab', tab: fromTab, scrollTop: srcView ? srcView.scrollTop : 0 }];
+  } else {
+    libHistory = [];
+  }
+  libState = { ...nextState };
+  switchTab('library');
+  if (libCurrInner) libCurrInner.scrollTop = 0;
+  syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+  if (libCurrLayer) {
+    if (pushAnimTimer) clearTimeout(pushAnimTimer);
+    libCurrLayer.classList.remove('anim-push-in');
+    void libCurrLayer.offsetWidth;
+    libCurrLayer.classList.add('anim-push-in');
+    pushAnimTimer = setTimeout(() => {
+      libCurrLayer.classList.remove('anim-push-in');
+      pushAnimTimer = null;
+    }, 260);
+  }
 }
 
 let pushAnimTimer = null;
@@ -3813,7 +3861,13 @@ if (libCurrInner) {
 }
 
 function pushLibState(nextState) {
-  libState = nextState;
+  libHistory.push({
+    type: 'lib',
+    state: { ...libState },
+    scrollTop: libCurrInner ? libCurrInner.scrollTop : 0
+  });
+  if (libHistory.length > 40) libHistory.shift();
+  libState = { ...nextState };
   renderLibrary();
   if (libCurrInner) libCurrInner.scrollTop = 0;
   syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
@@ -4256,7 +4310,8 @@ function renderLibrary() {
   let tracking = false;
   let isSwiping = false;
   let isAnimating = false;
-  let pendingPrevState = null;
+  let pendingPrevEntry = null;
+  let underlayTabEl = null;
 
   function resetLayers() {
     libCurrLayer.style.transition = '';
@@ -4269,13 +4324,24 @@ function renderLibrary() {
       libPrevDim.style.transition = '';
       libPrevDim.style.opacity = '';
     }
+    if (underlayTabEl) {
+      underlayTabEl.style.transition = '';
+      underlayTabEl.style.transform = '';
+      underlayTabEl.classList.remove('swipe-underlay');
+      underlayTabEl = null;
+    }
+    viewLib.classList.remove('swiping-to-tab');
     libPrevContent.innerHTML = '';
-    pendingPrevState = null;
+    pendingPrevEntry = null;
     isAnimating = false;
   }
 
   viewLib.addEventListener('touchstart', (e) => {
-    if (isAnimating || document.body.classList.contains('modal-open') || libState.screen === 'root') {
+    if (isAnimating || document.body.classList.contains('modal-open')) {
+      tracking = false;
+      return;
+    }
+    if (!getPreviousLibEntry()) {
       tracking = false;
       return;
     }
@@ -4300,22 +4366,38 @@ function renderLibrary() {
         return;
       }
       if (dx > 12 && dx > Math.abs(dy) * 1.25) {
-        const prev = getPreviousLibState(libState);
-        if (!prev) {
+        const prevEntry = getPreviousLibEntry();
+        if (!prevEntry) {
           tracking = false;
           return;
         }
         isSwiping = true;
-        pendingPrevState = prev;
-        renderLibraryInto(prev, libPrevTitle, libPrevContent, libPrevBg, libPrevLayer, false);
-        if (libPrevInner) libPrevInner.scrollTop = 0;
-        updateLibScrollLock(prev, libPrevInner);
-        syncRelatedBgCut(libPrevInner, libPrevBg, libPrevLayer);
-        libPrevLayer.classList.add('active');
-        libCurrLayer.classList.add('swiping');
-        libCurrLayer.style.transition = 'none';
-        libPrevLayer.style.transition = 'none';
-        if (libPrevDim) libPrevDim.style.transition = 'none';
+        pendingPrevEntry = prevEntry;
+
+        if (prevEntry.type === 'tab') {
+          underlayTabEl = document.getElementById(`view-${prevEntry.tab}`);
+          if (underlayTabEl) {
+            if (prevEntry.tab === 'home') renderHome();
+            else if (prevEntry.tab === 'search') renderSearch();
+            underlayTabEl.classList.add('swipe-underlay');
+            underlayTabEl.scrollTop = prevEntry.scrollTop || 0;
+            underlayTabEl.style.transition = 'none';
+            underlayTabEl.style.transform = 'translate3d(-28%, 0, 0)';
+          }
+          viewLib.classList.add('swiping-to-tab');
+          libCurrLayer.classList.add('swiping');
+          libCurrLayer.style.transition = 'none';
+        } else {
+          renderLibraryInto(prevEntry.state, libPrevTitle, libPrevContent, libPrevBg, libPrevLayer, false);
+          if (libPrevInner) libPrevInner.scrollTop = prevEntry.scrollTop || 0;
+          updateLibScrollLock(prevEntry.state, libPrevInner);
+          syncRelatedBgCut(libPrevInner, libPrevBg, libPrevLayer);
+          libPrevLayer.classList.add('active');
+          libCurrLayer.classList.add('swiping');
+          libCurrLayer.style.transition = 'none';
+          libPrevLayer.style.transition = 'none';
+          if (libPrevDim) libPrevDim.style.transition = 'none';
+        }
       } else {
         return;
       }
@@ -4328,8 +4410,14 @@ function renderLibrary() {
     const progress = Math.min(1, clampedDx / width);
 
     libCurrLayer.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
-    libPrevLayer.style.transform = `translate3d(${-28 * (1 - progress)}%, 0, 0)`;
-    if (libPrevDim) libPrevDim.style.opacity = String(1 - progress);
+    if (pendingPrevEntry && pendingPrevEntry.type === 'tab') {
+      if (underlayTabEl) {
+        underlayTabEl.style.transform = `translate3d(${-28 * (1 - progress)}%, 0, 0)`;
+      }
+    } else {
+      libPrevLayer.style.transform = `translate3d(${-28 * (1 - progress)}%, 0, 0)`;
+      if (libPrevDim) libPrevDim.style.opacity = String(1 - progress);
+    }
   }, { passive: false });
 
   function finishSwipe() {
@@ -4346,26 +4434,45 @@ function renderLibrary() {
 
     const ease = '0.24s cubic-bezier(0.22, 1, 0.36, 1)';
     libCurrLayer.style.transition = `transform ${ease}`;
-    libPrevLayer.style.transition = `transform ${ease}`;
-    if (libPrevDim) libPrevDim.style.transition = `opacity ${ease}`;
+    if (pendingPrevEntry && pendingPrevEntry.type === 'tab') {
+      if (underlayTabEl) underlayTabEl.style.transition = `transform ${ease}`;
+    } else {
+      libPrevLayer.style.transition = `transform ${ease}`;
+      if (libPrevDim) libPrevDim.style.transition = `opacity ${ease}`;
+    }
 
-    if (shouldComplete && pendingPrevState) {
-      const targetState = pendingPrevState;
+    if (shouldComplete && pendingPrevEntry) {
+      const targetEntry = pendingPrevEntry;
       libCurrLayer.style.transform = 'translate3d(100%, 0, 0)';
-      libPrevLayer.style.transform = 'translate3d(0%, 0, 0)';
-      if (libPrevDim) libPrevDim.style.opacity = '0';
+      if (targetEntry.type === 'tab') {
+        if (underlayTabEl) underlayTabEl.style.transform = 'translate3d(0%, 0, 0)';
+      } else {
+        libPrevLayer.style.transform = 'translate3d(0%, 0, 0)';
+        if (libPrevDim) libPrevDim.style.opacity = '0';
+      }
 
       setTimeout(() => {
-        libState = targetState;
+        if (libHistory.length > 0) libHistory.pop();
         resetLayers();
-        renderLibrary();
-        if (libCurrInner) libCurrInner.scrollTop = 0;
-        syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+        if (targetEntry.type === 'tab') {
+          switchTab(targetEntry.tab);
+          const tabEl = document.getElementById(`view-${targetEntry.tab}`);
+          if (tabEl) tabEl.scrollTop = targetEntry.scrollTop || 0;
+        } else {
+          libState = targetEntry.state;
+          renderLibrary();
+          if (libCurrInner) libCurrInner.scrollTop = targetEntry.scrollTop || 0;
+          syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
+        }
       }, 245);
     } else {
       libCurrLayer.style.transform = 'translate3d(0, 0, 0)';
-      libPrevLayer.style.transform = 'translate3d(-28%, 0, 0)';
-      if (libPrevDim) libPrevDim.style.opacity = '1';
+      if (pendingPrevEntry && pendingPrevEntry.type === 'tab') {
+        if (underlayTabEl) underlayTabEl.style.transform = 'translate3d(-28%, 0, 0)';
+      } else {
+        libPrevLayer.style.transform = 'translate3d(-28%, 0, 0)';
+        if (libPrevDim) libPrevDim.style.opacity = '1';
+      }
 
       setTimeout(resetLayers, 245);
     }
@@ -4441,10 +4548,7 @@ function renderSearch() {
       attachLongPressMenu(
         li,
         { title: artistName, items: artistTracks, track: null, kind: 'artist', showCredits: false },
-        () => {
-          libState = { screen: 'artists', filter: artistName, fromArtist: null };
-          switchTab('library');
-        }
+        () => openLibraryFromTab({ screen: 'artists', filter: artistName, fromArtist: null }, 'search')
       );
       ul.appendChild(li);
     });
@@ -4459,8 +4563,7 @@ function renderSearch() {
     searchResults.appendChild(lbl);
 
     renderAlbumList(matchingAlbumTracks, searchResults, null, (albumName) => {
-      libState = { screen: 'albums', filter: albumName, fromArtist: null };
-      switchTab('library');
+      openLibraryFromTab({ screen: 'albums', filter: albumName, fromArtist: null }, 'search');
     });
   }
 
@@ -4472,8 +4575,7 @@ function renderSearch() {
     searchResults.appendChild(lbl);
 
     renderAlbumList(matchingEpTracks, searchResults, null, (albumName) => {
-      libState = { screen: 'albums', filter: albumName, fromArtist: null };
-      switchTab('library');
+      openLibraryFromTab({ screen: 'albums', filter: albumName, fromArtist: null, fromEps: true }, 'search');
     });
   }
 
