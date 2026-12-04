@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v59';
+const APP_VERSION = 'v60';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -2162,7 +2162,7 @@ function renderRelatedSection(targetAlbumName, targetArtistName, container, inte
   section.appendChild(lbl);
 
   const grid = document.createElement('div');
-  grid.className = 'album-grid';
+  grid.className = 'album-grid related-carousel';
 
   items.forEach(item => {
     const card = document.createElement('div');
@@ -2473,19 +2473,22 @@ function readTags(file) {
   });
 }
 
-function normalizeTrackKey(title, artist) {
-  return `${String(title || '').trim().toLowerCase()}::${String(artist || '').trim().toLowerCase()}`;
+function normalizeTrackKey(title, artist, composer) {
+  const normTitle = String(title || '').trim().toLowerCase();
+  const normArtist = String(artist || '').trim().toLowerCase();
+  const normComposer = String(composer || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${normTitle}::${normArtist}::${normComposer}`;
 }
 
 async function saveFiles(fileList) {
   showStatus(`Sprawdzanie ${fileList.length} plików...`, false);
-  const existingKeys = new Set(tracks.map(t => normalizeTrackKey(t.title, t.artist)));
+  const existingKeys = new Set(tracks.map(t => normalizeTrackKey(t.title, t.artist, t.composer)));
   let added = 0;
   let skipped = 0;
 
   for (const file of fileList) {
     const meta = await readTags(file);
-    const key = normalizeTrackKey(meta.title, meta.artist);
+    const key = normalizeTrackKey(meta.title, meta.artist, meta.composer);
     if (existingKeys.has(key)) {
       skipped++;
       continue;
@@ -4492,6 +4495,11 @@ function renderLibrary() {
 
   viewLib.addEventListener('touchstart', (e) => {
     if (isAnimating || document.body.classList.contains('modal-open')) {
+      tracking = false;
+      return;
+    }
+    const carousel = e.target && e.target.closest ? e.target.closest('.related-carousel') : null;
+    if (carousel && (carousel.scrollLeft > 0 || carousel.scrollWidth > carousel.clientWidth + 2)) {
       tracking = false;
       return;
     }
