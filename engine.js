@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -66,7 +66,7 @@ const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
 const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
 const STORAGE_SHOW_GENRE_KEY = 'showGenre_v1';
 const STORAGE_HIDE_PLAY_BTN_KEY = 'hidePlayBtn_v1';
-const STORAGE_SEPARATE_EPS_KEY = 'separateEps_v2';
+const STORAGE_MERGE_EPS_KEY = 'mergeEpsWithAlbums_v1';
 const STORAGE_HIDE_ALBUM_ARTIST_FEAT_KEY = 'hideAlbumArtistOnFeats_v1';
 const STORAGE_LABEL_ALBUM_KEY = 'artistLabelAlbum_v1';
 const STORAGE_LABEL_EP_KEY = 'artistLabelEp_v1';
@@ -75,7 +75,8 @@ let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
 let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
 let showGenre = localStorage.getItem(STORAGE_SHOW_GENRE_KEY) !== '0';
 let hidePlayBtn = localStorage.getItem(STORAGE_HIDE_PLAY_BTN_KEY) === '1';
-let separateEpsInLibrary = localStorage.getItem(STORAGE_SEPARATE_EPS_KEY) !== '0';
+let mergeEpsWithAlbums = localStorage.getItem(STORAGE_MERGE_EPS_KEY) === '1';
+let separateEpsInLibrary = !mergeEpsWithAlbums;
 let hideAlbumArtistOnFeats = localStorage.getItem(STORAGE_HIDE_ALBUM_ARTIST_FEAT_KEY) === '1';
 let artistLabelAlbum = localStorage.getItem(STORAGE_LABEL_ALBUM_KEY) || 'Albumy';
 let artistLabelEp = localStorage.getItem(STORAGE_LABEL_EP_KEY) || 'Minialbumy';
@@ -260,15 +261,13 @@ function formatTracklistArtist(track, albumArtist) {
       if (canon) albumKeys.add(canon);
     });
     const parts = splitNameList(base);
-    if (parts.length > 1) {
-      const filtered = parts.filter(p => {
-        const pNorm = normalizePersonName(p);
-        const pCanon = normalizePersonName(resolveArtistAlias(p));
-        return !albumKeys.has(pNorm) && !albumKeys.has(pCanon);
-      });
-      if (filtered.length > 0 && filtered.length < parts.length) {
-        base = formatNameJoin(filtered);
-      }
+    const filtered = parts.filter(p => {
+      const pNorm = normalizePersonName(p);
+      const pCanon = normalizePersonName(resolveArtistAlias(p));
+      return !albumKeys.has(pNorm) && !albumKeys.has(pCanon);
+    });
+    if (filtered.length < parts.length) {
+      base = formatNameJoin(filtered);
     }
   }
   const prod = getFormattedProducers(track);
@@ -3661,7 +3660,9 @@ function syncRelatedBgCut(innerEl, bgEl, layerEl) {
   layerEl.classList.add('has-related');
   const layerRect = layerEl.getBoundingClientRect();
   const relRect = rel.getBoundingClientRect();
-  const cutY = Math.max(0, Math.round(relRect.top - layerRect.top));
+  // Cut mesh gradient right where the 64px top fade finishes turning solid #000
+  const fadeZonePx = 64;
+  const cutY = Math.max(0, Math.round(relRect.top + fadeZonePx - layerRect.top));
   const layerH = Math.max(1, Math.round(layerRect.height || window.innerHeight));
   const bottomInset = Math.max(0, layerH - cutY);
   const clipVal = bottomInset > 0 ? `inset(0px 0px ${bottomInset}px 0px)` : '';
@@ -3677,16 +3678,23 @@ function unlockRelatedSection(innerEl, autoScroll = true) {
   rel.classList.add('revealing');
   relatedUnlockedAt = Date.now();
   if (navigator.vibrate) navigator.vibrate(10);
+
+  // Staggered card entrance delays
+  const cards = rel.querySelectorAll('.album-grid-card');
+  cards.forEach((card, idx) => {
+    card.style.setProperty('--card-delay', `${90 + Math.min(idx, 6) * 55}ms`);
+  });
+
   syncRelatedBgCut(innerEl, libBg, libCurrLayer);
   if (autoScroll) {
     requestAnimationFrame(() => {
       syncRelatedBgCut(innerEl, libBg, libCurrLayer);
       const maxScroll = Math.max(0, innerEl.scrollHeight - innerEl.clientHeight);
-      const target = Math.min(maxScroll, innerEl.scrollTop + Math.min(260, rel.offsetHeight + 40));
+      const target = Math.min(maxScroll, innerEl.scrollTop + Math.min(310, rel.offsetHeight + 48));
       innerEl.scrollTo({ top: target, behavior: 'smooth' });
     });
   }
-  setTimeout(() => rel.classList.remove('revealing'), 380);
+  setTimeout(() => rel.classList.remove('revealing'), 620);
   return true;
 }
 
@@ -4771,13 +4779,14 @@ if (toggleHidePlayBtnEl) {
   };
 }
 
-const toggleSeparateEpsEl = document.getElementById('toggle-separate-eps');
-if (toggleSeparateEpsEl) {
-  toggleSeparateEpsEl.checked = separateEpsInLibrary;
-  toggleSeparateEpsEl.onchange = () => {
-    separateEpsInLibrary = toggleSeparateEpsEl.checked;
-    localStorage.setItem(STORAGE_SEPARATE_EPS_KEY, separateEpsInLibrary ? '1' : '0');
-    if (!separateEpsInLibrary && libState.screen === 'eps') {
+const toggleMergeEpsEl = document.getElementById('toggle-merge-eps');
+if (toggleMergeEpsEl) {
+  toggleMergeEpsEl.checked = mergeEpsWithAlbums;
+  toggleMergeEpsEl.onchange = () => {
+    mergeEpsWithAlbums = toggleMergeEpsEl.checked;
+    separateEpsInLibrary = !mergeEpsWithAlbums;
+    localStorage.setItem(STORAGE_MERGE_EPS_KEY, mergeEpsWithAlbums ? '1' : '0');
+    if (mergeEpsWithAlbums && libState.screen === 'eps') {
       libState = { screen: 'root', filter: null, fromArtist: null };
     }
     renderLibrary();
