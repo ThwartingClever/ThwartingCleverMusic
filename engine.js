@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v54';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -66,7 +66,8 @@ const STORAGE_PRODUCERS_KEY = 'alwaysShowProducers_v1';
 const STORAGE_HIDE_SELF_PRODUCER_KEY = 'hideSelfProducer_v1';
 const STORAGE_SHOW_GENRE_KEY = 'showGenre_v1';
 const STORAGE_HIDE_PLAY_BTN_KEY = 'hidePlayBtn_v1';
-const STORAGE_SEPARATE_EPS_KEY = 'separateEps_v1';
+const STORAGE_SEPARATE_EPS_KEY = 'separateEps_v2';
+const STORAGE_HIDE_ALBUM_ARTIST_FEAT_KEY = 'hideAlbumArtistOnFeats_v1';
 const STORAGE_LABEL_ALBUM_KEY = 'artistLabelAlbum_v1';
 const STORAGE_LABEL_EP_KEY = 'artistLabelEp_v1';
 const STORAGE_LABEL_SINGLE_KEY = 'artistLabelSingle_v1';
@@ -74,7 +75,8 @@ let alwaysShowProducers = localStorage.getItem(STORAGE_PRODUCERS_KEY) === '1';
 let hideSelfProducer = localStorage.getItem(STORAGE_HIDE_SELF_PRODUCER_KEY) !== '0';
 let showGenre = localStorage.getItem(STORAGE_SHOW_GENRE_KEY) !== '0';
 let hidePlayBtn = localStorage.getItem(STORAGE_HIDE_PLAY_BTN_KEY) === '1';
-let separateEpsInLibrary = localStorage.getItem(STORAGE_SEPARATE_EPS_KEY) === '1';
+let separateEpsInLibrary = localStorage.getItem(STORAGE_SEPARATE_EPS_KEY) !== '0';
+let hideAlbumArtistOnFeats = localStorage.getItem(STORAGE_HIDE_ALBUM_ARTIST_FEAT_KEY) === '1';
 let artistLabelAlbum = localStorage.getItem(STORAGE_LABEL_ALBUM_KEY) || 'Albumy';
 let artistLabelEp = localStorage.getItem(STORAGE_LABEL_EP_KEY) || 'Minialbumy';
 let artistLabelSingle = localStorage.getItem(STORAGE_LABEL_SINGLE_KEY) || 'Single';
@@ -235,6 +237,43 @@ function formatTrackArtist(track) {
   const prod = getFormattedProducers(track);
   if (prod) {
     return `${base} ♬${prod}`;
+  }
+  return base;
+}
+
+function formatNameJoin(list) {
+  if (!list || list.length === 0) return '';
+  if (list.length === 1) return list[0];
+  if (list.length === 2) return `${list[0]} & ${list[1]}`;
+  return `${list.slice(0, -1).join(', ')} & ${list[list.length - 1]}`;
+}
+
+function formatTracklistArtist(track, albumArtist) {
+  if (!track) return '';
+  let base = String(track.artist || '').trim();
+  if (hideAlbumArtistOnFeats && albumArtist && base) {
+    const albumKeys = new Set();
+    [...splitNameList(albumArtist), String(albumArtist).trim()].forEach(n => {
+      const norm = normalizePersonName(n);
+      if (norm) albumKeys.add(norm);
+      const canon = normalizePersonName(resolveArtistAlias(n));
+      if (canon) albumKeys.add(canon);
+    });
+    const parts = splitNameList(base);
+    if (parts.length > 1) {
+      const filtered = parts.filter(p => {
+        const pNorm = normalizePersonName(p);
+        const pCanon = normalizePersonName(resolveArtistAlias(p));
+        return !albumKeys.has(pNorm) && !albumKeys.has(pCanon);
+      });
+      if (filtered.length > 0 && filtered.length < parts.length) {
+        base = formatNameJoin(filtered);
+      }
+    }
+  }
+  const prod = getFormattedProducers(track);
+  if (prod) {
+    return base ? `${base} ♬${prod}` : `♬${prod}`;
   }
   return base;
 }
@@ -788,12 +827,14 @@ function parseLRC(rawText) {
 }
 
 let lyricMeasureCtx = null;
-function measureLyricWidth(str) {
+function measureLyricWidth(str, isBacking = false) {
   if (!lyricMeasureCtx) {
     const c = document.createElement('canvas');
     lyricMeasureCtx = c.getContext('2d');
   }
-  lyricMeasureCtx.font = '700 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+  lyricMeasureCtx.font = isBacking
+    ? '600 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif'
+    : '700 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
   return lyricMeasureCtx.measureText(str).width;
 }
 
@@ -802,18 +843,14 @@ function getLyricMaxWidth() {
   return (w > 140 ? w - 18 : 318);
 }
 
-function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth()) {
+function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth(), isBacking = false) {
   const clean = String(text || '').trim().replace(/\s+/g, ' ');
   if (!clean) return clean;
-  if (measureLyricWidth(clean) <= maxWidthPx) return clean;
+  if (measureLyricWidth(clean, isBacking) <= maxWidthPx) return clean;
 
   const words = clean.split(' ');
   if (words.length < 3) return clean;
 
-  // Szukaj podziału na 2 linijki, gdzie:
-  // - obie mieszczą się w szerokości ekranu,
-  // - pierwsza linijka jest dłuższa niż druga (cel ~60% szerokości),
-  // - na drugiej linijce zostają co najmniej 2 słowa (brak samotnego słowa na końcu).
   let bestIdx = -1;
   let bestScore = Infinity;
 
@@ -823,20 +860,18 @@ function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth()) {
 
     const left = words.slice(0, i).join(' ');
     const right = words.slice(i).join(' ');
-    const wLeft = measureLyricWidth(left);
-    const wRight = measureLyricWidth(right);
+    const wLeft = measureLyricWidth(left, isBacking);
+    const wRight = measureLyricWidth(right, isBacking);
 
     if (wLeft > maxWidthPx || wRight > maxWidthPx) continue;
 
     const ratio = wLeft / (wLeft + wRight);
     let score = Math.abs(ratio - 0.61) * 100;
 
-    // Pierwsza linijka ma być dłuższa od drugiej
     if (wLeft < wRight) {
       score += 55 + ((wRight - wLeft) / maxWidthPx) * 40;
     }
 
-    // Delikatna premia za przecinek/średnik tylko wtedy, gdy pierwsza linijka nadal jest dłuższa
     const prevWord = words[i - 1];
     if (/[,;—–-]$/.test(prevWord) && wLeft >= wRight) {
       score -= 10;
@@ -852,11 +887,10 @@ function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth()) {
     return `${words.slice(0, bestIdx).join(' ')}\n${words.slice(bestIdx).join(' ')}`;
   }
 
-  // Dla bardzo długich wersów (3+ linijki): utnij pierwszą linijkę na maxWidthPx (zostawiając >= 2 słowa na resztę) i zbalansuj resztę
   let cut = 1;
   for (let i = 1; i < words.length - 1; i++) {
     const cand = words.slice(0, i + 1).join(' ');
-    if (measureLyricWidth(cand) <= maxWidthPx) {
+    if (measureLyricWidth(cand, isBacking) <= maxWidthPx) {
       cut = i + 1;
     } else {
       break;
@@ -867,7 +901,50 @@ function balanceLyricLine(text, maxWidthPx = getLyricMaxWidth()) {
   }
   const firstLine = words.slice(0, cut).join(' ');
   const rest = words.slice(cut).join(' ');
-  return `${firstLine}\n${balanceLyricLine(rest, maxWidthPx)}`;
+  return `${firstLine}\n${balanceLyricLine(rest, maxWidthPx, isBacking)}`;
+}
+
+function splitLyricParentheses(rawLine) {
+  const str = String(rawLine || '').trim();
+  const backing = [];
+  const main = str
+    .replace(/\(([^()]+)\)/g, (_, inner) => {
+      const cleaned = String(inner || '').trim();
+      if (cleaned) backing.push(cleaned);
+      return ' ';
+    })
+    .replace(/\s+([,.;!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { main, backing };
+}
+
+function populateLyricElement(el, rawText, isPlain = false) {
+  const { main, backing } = splitLyricParentheses(rawText);
+  if (backing.length === 0) {
+    el.textContent = isPlain ? rawText : balanceLyricLine(rawText);
+    return;
+  }
+  if (!main) {
+    el.classList.add('lyric-backing-only');
+    backing.forEach(part => {
+      const span = document.createElement('span');
+      span.className = 'lyric-backing';
+      span.textContent = isPlain ? part : balanceLyricLine(part, getLyricMaxWidth(), true);
+      el.appendChild(span);
+    });
+    return;
+  }
+  const mainSpan = document.createElement('span');
+  mainSpan.className = 'lyric-main';
+  mainSpan.textContent = isPlain ? main : balanceLyricLine(main);
+  el.appendChild(mainSpan);
+  backing.forEach(part => {
+    const bSpan = document.createElement('span');
+    bSpan.className = 'lyric-backing';
+    bSpan.textContent = isPlain ? part : balanceLyricLine(part, getLyricMaxWidth(), true);
+    el.appendChild(bSpan);
+  });
 }
 
 function renderLyrics(instant = true) {
@@ -895,7 +972,7 @@ function renderLyrics(instant = true) {
       const p = document.createElement('p');
       p.className = 'lyric-line';
       p.dataset.idx = idx;
-      p.textContent = balanceLyricLine(item.text);
+      populateLyricElement(p, item.text, false);
       p.onclick = () => {
         showPlayerControls();
         audio.currentTime = item.time;
@@ -908,10 +985,20 @@ function renderLyrics(instant = true) {
     syncLyrics(audio.currentTime, true, instant);
     requestAnimationFrame(updateLyricsEdgeMask);
   } else {
-    const p = document.createElement('p');
-    p.className = 'lyric-plain';
-    p.textContent = track.lyrics;
-    inlineLyricsEl.appendChild(p);
+    const rawLines = String(track.lyrics).split(/\r?\n/);
+    rawLines.forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        const gap = document.createElement('div');
+        gap.className = 'lyric-plain-gap';
+        inlineLyricsEl.appendChild(gap);
+        return;
+      }
+      const p = document.createElement('p');
+      p.className = 'lyric-plain';
+      populateLyricElement(p, trimmed, true);
+      inlineLyricsEl.appendChild(p);
+    });
     requestAnimationFrame(updateLyricsEdgeMask);
   }
 }
@@ -1895,7 +1982,7 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
   if (items.length === 0) return;
 
   const section = document.createElement('div');
-  section.className = 'related-section';
+  section.className = 'related-section locked';
 
   const lbl = document.createElement('div');
   lbl.className = 'lib-section-label';
@@ -3384,7 +3471,8 @@ function renderDiscGroupedTracklist(trackList, sampleAlbumArtist, container, int
       const isAct = Boolean(current && current.id === track.id);
       if (isAct) li.className = 'active';
       const num = track.track < 999 ? track.track : localIdx + 1;
-      const sub = (track.artist !== sampleAlbumArtist || Boolean(getFormattedProducers(track))) ? `<div class="item-sub">${formatTrackArtist(track)}</div>` : '';
+      const subText = (track.artist !== sampleAlbumArtist || Boolean(getFormattedProducers(track))) ? formatTracklistArtist(track, sampleAlbumArtist) : '';
+      const sub = subText ? `<div class="item-sub">${subText}</div>` : '';
       const dispDur = getTrackDisplayDuration(track);
       const durHtml = dispDur ? `<span class="track-duration">${dispDur}</span>` : '';
       li.innerHTML = `
@@ -3559,9 +3647,11 @@ function getPreviousLibState(state) {
 let pushAnimTimer = null;
 
 
+let relatedUnlockedAt = 0;
+
 function syncRelatedBgCut(innerEl, bgEl, layerEl) {
   if (!bgEl || !layerEl) return;
-  const rel = innerEl ? innerEl.querySelector('.related-section') : null;
+  const rel = innerEl ? innerEl.querySelector('.related-section:not(.locked)') : null;
   if (!rel || !bgEl.classList.contains('active')) {
     layerEl.classList.remove('has-related');
     bgEl.style.clipPath = '';
@@ -3577,6 +3667,40 @@ function syncRelatedBgCut(innerEl, bgEl, layerEl) {
   const clipVal = bottomInset > 0 ? `inset(0px 0px ${bottomInset}px 0px)` : '';
   bgEl.style.clipPath = clipVal;
   bgEl.style.webkitClipPath = clipVal;
+}
+
+function unlockRelatedSection(innerEl, autoScroll = true) {
+  if (!innerEl) return false;
+  const rel = innerEl.querySelector('.related-section.locked');
+  if (!rel) return false;
+  rel.classList.remove('locked');
+  rel.classList.add('revealing');
+  relatedUnlockedAt = Date.now();
+  if (navigator.vibrate) navigator.vibrate(10);
+  syncRelatedBgCut(innerEl, libBg, libCurrLayer);
+  if (autoScroll) {
+    requestAnimationFrame(() => {
+      syncRelatedBgCut(innerEl, libBg, libCurrLayer);
+      const maxScroll = Math.max(0, innerEl.scrollHeight - innerEl.clientHeight);
+      const target = Math.min(maxScroll, innerEl.scrollTop + Math.min(260, rel.offsetHeight + 40));
+      innerEl.scrollTo({ top: target, behavior: 'smooth' });
+    });
+  }
+  setTimeout(() => rel.classList.remove('revealing'), 380);
+  return true;
+}
+
+function checkAutoRelockRelated(innerEl) {
+  if (!innerEl) return;
+  if (Date.now() - relatedUnlockedAt < 750) return;
+  const rel = innerEl.querySelector('.related-section:not(.locked)');
+  if (!rel) return;
+  const innerRect = innerEl.getBoundingClientRect();
+  const relRect = rel.getBoundingClientRect();
+  if (relRect.top > innerRect.bottom + 36) {
+    rel.classList.add('locked');
+    syncRelatedBgCut(innerEl, libBg, libCurrLayer);
+  }
 }
 
 function updateLibScrollLock(state, innerEl) {
@@ -3603,7 +3727,79 @@ function updateLibScrollLock(state, innerEl) {
 }
 
 if (libCurrInner) {
+  let gateArmed = false;
+  let gateStartY = 0;
+  let gateStartX = 0;
+  let gateUnlockedInGesture = false;
+  let lastWheelBottomAt = 0;
+
+  libCurrInner.addEventListener('touchstart', (e) => {
+    gateArmed = false;
+    gateUnlockedInGesture = false;
+    if (e.touches.length !== 1) return;
+    const rel = libCurrInner.querySelector('.related-section.locked');
+    if (!rel) return;
+    const maxScroll = Math.max(0, libCurrInner.scrollHeight - libCurrInner.clientHeight);
+    if (maxScroll - libCurrInner.scrollTop <= 14) {
+      gateArmed = true;
+      gateStartY = e.touches[0].clientY;
+      gateStartX = e.touches[0].clientX;
+    }
+  }, { passive: true });
+
+  libCurrInner.addEventListener('touchmove', (e) => {
+    if (!gateArmed || gateUnlockedInGesture || e.touches.length !== 1) return;
+    const dy = gateStartY - e.touches[0].clientY;
+    const dx = Math.abs(e.touches[0].clientX - gateStartX);
+    if (dx > 36 && dx > dy) {
+      gateArmed = false;
+      return;
+    }
+    if (dy >= 48) {
+      gateUnlockedInGesture = true;
+      gateArmed = false;
+      unlockRelatedSection(libCurrInner, false);
+    }
+  }, { passive: true });
+
+  const finishGateTouch = () => {
+    if (gateUnlockedInGesture) {
+      const rel = libCurrInner.querySelector('.related-section:not(.locked)');
+      if (rel) {
+        const innerRect = libCurrInner.getBoundingClientRect();
+        const relRect = rel.getBoundingClientRect();
+        if (relRect.top > innerRect.bottom - 140) {
+          const maxScroll = Math.max(0, libCurrInner.scrollHeight - libCurrInner.clientHeight);
+          const target = Math.min(maxScroll, libCurrInner.scrollTop + Math.min(260, rel.offsetHeight + 40));
+          libCurrInner.scrollTo({ top: target, behavior: 'smooth' });
+        }
+      }
+    }
+    gateArmed = false;
+    gateUnlockedInGesture = false;
+  };
+  libCurrInner.addEventListener('touchend', finishGateTouch, { passive: true });
+  libCurrInner.addEventListener('touchcancel', finishGateTouch, { passive: true });
+
+  libCurrInner.addEventListener('wheel', (e) => {
+    const rel = libCurrInner.querySelector('.related-section.locked');
+    if (!rel || e.deltaY <= 0) return;
+    const maxScroll = Math.max(0, libCurrInner.scrollHeight - libCurrInner.clientHeight);
+    if (maxScroll - libCurrInner.scrollTop <= 12) {
+      const now = Date.now();
+      if (lastWheelBottomAt && now - lastWheelBottomAt > 260 && e.deltaY >= 24) {
+        lastWheelBottomAt = 0;
+        unlockRelatedSection(libCurrInner, true);
+      } else if (!lastWheelBottomAt) {
+        lastWheelBottomAt = now;
+      }
+    } else {
+      lastWheelBottomAt = 0;
+    }
+  }, { passive: true });
+
   libCurrInner.addEventListener('scroll', () => {
+    checkAutoRelockRelated(libCurrInner);
     syncRelatedBgCut(libCurrInner, libBg, libCurrLayer);
   }, { passive: true });
 }
@@ -4586,6 +4782,16 @@ if (toggleSeparateEpsEl) {
     }
     renderLibrary();
     renderSearch();
+  };
+}
+
+const toggleHideAlbumArtistFeatEl = document.getElementById('toggle-hide-album-artist-feat');
+if (toggleHideAlbumArtistFeatEl) {
+  toggleHideAlbumArtistFeatEl.checked = hideAlbumArtistOnFeats;
+  toggleHideAlbumArtistFeatEl.onchange = () => {
+    hideAlbumArtistOnFeats = toggleHideAlbumArtistFeatEl.checked;
+    localStorage.setItem(STORAGE_HIDE_ALBUM_ARTIST_FEAT_KEY, hideAlbumArtistOnFeats ? '1' : '0');
+    renderLibrary();
   };
 }
 
