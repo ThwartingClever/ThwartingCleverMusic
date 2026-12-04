@@ -2578,3 +2578,71 @@ html, body {
   margin-top: 0;
   margin-bottom: 12px;
 }
+
+
+/* ================= v54 STYLE UPDATES ================= */
+/* 1) Hide scrollbars completely in every Library view */
+.lib-layer-inner {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.lib-layer-inner::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* 2) Two-stage scroll gate for Related section ("Powiązane") */
+.related-section.locked {
+  display: none;
+}
+@keyframes relatedReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.related-section.revealing {
+  animation: relatedReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 3) Apple Music-style parenthetical backing vocals in lyrics (smaller line below, no parentheses) */
+.lyric-main {
+  display: block;
+}
+.lyric-backing {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 4px;
+  opacity: 0.78;
+}
+.lyric-line.active .lyric-backing {
+  opacity: 0.86;
+}
+.lyric-line.lyric-backing-only {
+  margin-top: -10px;
+}
+.lyric-line.lyric-backing-only .lyric-backing {
+  margin-top: 0;
+}
+.lyric-plain {
+  margin: 0 0 10px 0;
+}
+.lyric-plain .lyric-backing {
+  font-size: 16px;
+  font-weight: 500;
+  opacity: 0.72;
+  margin-top: 2px;
+}
+.lyric-plain.lyric-backing-only {
+  margin-top: -6px;
+}
+.lyric-plain-gap {
+  height: 16px;
+}
