@@ -2879,3 +2879,41 @@ html, body {
   height: 22px;
   opacity: 0.4;
 }
+
+
+/* ================= v60 STYLE UPDATES ================= */
+/* Horizontal scrollable carousel at 3/4 card size for "Powiązane" section */
+.related-section .related-carousel {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  margin: 0 -20px 12px -20px;
+  padding: 0 20px 4px 20px;
+  touch-action: pan-x pan-y;
+}
+.related-section .related-carousel::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.related-section .related-carousel .album-grid-card {
+  flex: 0 0 calc((100% - 16px) * 0.375);
+  width: calc((100% - 16px) * 0.375);
+  min-width: 0;
+}
+.related-section .related-carousel .album-grid-cover {
+  border-radius: 9px;
+  margin-bottom: 7px;
+}
+.related-section .related-carousel .album-grid-title {
+  font-size: 14px;
+}
+.related-section .related-carousel .album-grid-sub {
+  font-size: 12px;
+}
