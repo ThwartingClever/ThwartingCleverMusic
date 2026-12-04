@@ -1,10 +1,13 @@
-const CACHE_NAME = 'player-shell-v55';
+const CACHE_NAME = 'player-shell-v56';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './engine.js',
   './manifest.json',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js'
 ];
 
