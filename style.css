@@ -2646,3 +2646,60 @@ html, body {
 .lyric-plain-gap {
   height: 16px;
 }
+
+
+/* ================= v55 STYLE UPDATES ================= */
+/* Smooth gradient-to-black transition & Apple Music-style staggered reveal for "Powiązane" */
+.related-section {
+  margin: 10px -20px 0 -20px;
+  padding: 64px 20px 0 20px;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0.55) 28px,
+    rgba(0, 0, 0, 0.94) 52px,
+    #000 64px,
+    #000 100%
+  );
+}
+.related-section.revealing {
+  animation: relatedFadeIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.related-section.revealing .lib-section-label {
+  opacity: 0;
+  animation: relatedItemRise 0.36s cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+}
+.related-section.revealing .album-grid-card {
+  opacity: 0;
+  animation: relatedCardRise 0.44s cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 100ms) forwards;
+}
+@keyframes relatedFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes relatedItemRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes relatedCardRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
