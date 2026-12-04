@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v58';
+const APP_VERSION = 'v59';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -108,37 +108,50 @@ function updateDynamicFavicon(hexColor) {
   const touchLink = document.getElementById('app-touch-icon');
   if (!favLink && !touchLink) return;
 
-  if (String(hexColor || '').toLowerCase() === DEFAULT_ACCENT_COLOR) {
-    if (favLink) favLink.href = 'icon-192.png';
-    if (touchLink) touchLink.href = 'apple-touch-icon.png';
-    return;
+  const isDefault = String(hexColor || '').toLowerCase() === DEFAULT_ACCENT_COLOR;
+  if (isDefault && touchLink) {
+    touchLink.href = 'apple-touch-icon.png';
   }
 
   const paint = (img) => {
     try {
-      const size = 180;
-      const tmp = document.createElement('canvas');
-      tmp.width = size;
-      tmp.height = size;
-      const tctx = tmp.getContext('2d');
-      const pad = Math.round(size * 0.20);
-      const drawSize = size - pad * 2;
-      tctx.drawImage(img, pad - 2, pad, drawSize, drawSize);
-      tctx.globalCompositeOperation = 'source-in';
-      tctx.fillStyle = hexColor;
-      tctx.fillRect(0, 0, size, size);
+      // 1) Browser favicon: transparent background, tinted note
+      if (favLink) {
+        const fCanvas = document.createElement('canvas');
+        fCanvas.width = 128;
+        fCanvas.height = 128;
+        const fCtx = fCanvas.getContext('2d');
+        fCtx.clearRect(0, 0, 128, 128);
+        fCtx.drawImage(img, 0, 0, 128, 128);
+        fCtx.globalCompositeOperation = 'source-in';
+        fCtx.fillStyle = hexColor;
+        fCtx.fillRect(0, 0, 128, 128);
+        favLink.href = fCanvas.toDataURL('image/png');
+      }
 
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(tmp, 0, 0);
+      // 2) Phone home screen icon: solid black background + tinted note
+      if (touchLink && !isDefault) {
+        const size = 180;
+        const tmp = document.createElement('canvas');
+        tmp.width = size;
+        tmp.height = size;
+        const tctx = tmp.getContext('2d');
+        const pad = Math.round(size * 0.20);
+        const drawSize = size - pad * 2;
+        tctx.drawImage(img, pad - 2, pad, drawSize, drawSize);
+        tctx.globalCompositeOperation = 'source-in';
+        tctx.fillStyle = hexColor;
+        tctx.fillRect(0, 0, size, size);
 
-      const dataUrl = canvas.toDataURL('image/png');
-      if (favLink) favLink.href = dataUrl;
-      if (touchLink) touchLink.href = dataUrl;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(tmp, 0, 0);
+        touchLink.href = canvas.toDataURL('image/png');
+      }
     } catch (_) {}
   };
 
@@ -579,6 +592,39 @@ function hidePlayerControlsTemporarily() {
   }, 900);
 }
 
+let lyricsUserScrolling = false;
+let lyricsResumeTimer = null;
+
+function cancelLyricsResume() {
+  if (lyricsResumeTimer) {
+    clearTimeout(lyricsResumeTimer);
+    lyricsResumeTimer = null;
+  }
+}
+
+function resetLyricsUserScroll() {
+  lyricsUserScrolling = false;
+  cancelLyricsResume();
+}
+
+function pauseLyricsAutoScroll(scheduleReturn = false) {
+  if (playerMode !== 'lyrics') return;
+  lyricsUserScrolling = true;
+  if (lyricSettleTimer) {
+    clearTimeout(lyricSettleTimer);
+    lyricSettleTimer = null;
+  }
+  cancelLyricsResume();
+  if (scheduleReturn) {
+    lyricsResumeTimer = setTimeout(() => {
+      lyricsResumeTimer = null;
+      if (playerMode !== 'lyrics' || isPanelTouching) return;
+      lyricsUserScrolling = false;
+      syncLyrics(audio.currentTime, true, false);
+    }, 3000);
+  }
+}
+
 function setupScrollAutoHide(panelEl) {
   let touchStartY = 0;
   let lastScrollTop = 0;
@@ -588,12 +634,14 @@ function setupScrollAutoHide(panelEl) {
     touchStartY = e.touches[0].clientY;
     lastScrollTop = panelEl.scrollTop;
     if (panelEl === inlineQueueEl) cancelQueueIdleReset();
+    if (panelEl === inlineLyricsEl) cancelLyricsResume();
   }, { passive: true });
 
   panelEl.addEventListener('touchmove', (e) => {
     if (Math.abs(e.touches[0].clientY - touchStartY) > 8) {
       hidePlayerControlsTemporarily();
       if (panelEl === inlineQueueEl) cancelQueueIdleReset();
+      if (panelEl === inlineLyricsEl) pauseLyricsAutoScroll(false);
     }
   }, { passive: true });
 
@@ -607,25 +655,33 @@ function setupScrollAutoHide(panelEl) {
       }, 850);
     }
     if (panelEl === inlineQueueEl) scheduleQueueIdleReset();
+    if (panelEl === inlineLyricsEl && lyricsUserScrolling) pauseLyricsAutoScroll(true);
   };
   panelEl.addEventListener('touchend', endTouch, { passive: true });
   panelEl.addEventListener('touchcancel', endTouch, { passive: true });
+
+  panelEl.addEventListener('wheel', () => {
+    if (panelEl === inlineLyricsEl) pauseLyricsAutoScroll(true);
+  }, { passive: true });
 
   panelEl.addEventListener('scroll', () => {
     const curTop = panelEl.scrollTop;
     const moved = Math.abs(curTop - lastScrollTop);
     lastScrollTop = curTop;
 
+    const now = Date.now();
     if (panelEl === inlineLyricsEl) {
       if (panelEl.scrollLeft !== 0) panelEl.scrollLeft = 0;
       updateLyricsEdgeMask();
+      if (!isPanelTouching && now - lastAutoScrollAt >= 650 && now - lastControlsShownAt >= 500 && moved >= 1.5) {
+        pauseLyricsAutoScroll(true);
+      }
     } else if (panelEl === inlineQueueEl) {
       updateQueueEdgeMask();
-      if (Date.now() - lastAutoScrollAt >= 650) {
+      if (now - lastAutoScrollAt >= 650) {
         scheduleQueueIdleReset();
       }
     }
-    const now = Date.now();
     if (!isPanelTouching) {
       if (now - lastAutoScrollAt < 650) return;
       if (now - lastControlsShownAt < 500) return;
@@ -772,7 +828,7 @@ function setPlayerMode(mode) {
     inlineLyricsEl.classList.toggle('active', playerMode === 'lyrics');
     inlineQueueEl.classList.toggle('active', playerMode === 'queue');
 
-    if (playerMode === 'lyrics') renderLyrics(true);
+    if (playerMode === 'lyrics') renderLyrics(true); else resetLyricsUserScroll();
     if (playerMode === 'queue') renderInlineQueue(); else cancelQueueIdleReset();
 
     if (isPlayerVisible) {
@@ -987,6 +1043,7 @@ function populateLyricElement(el, rawText, isPlain = false) {
 }
 
 function renderLyrics(instant = true) {
+  resetLyricsUserScroll();
   const track = getCurrentTrack();
   inlineLyricsEl.innerHTML = '';
   inlineLyricsEl.scrollTop = 0;
@@ -1013,6 +1070,7 @@ function renderLyrics(instant = true) {
       p.dataset.idx = idx;
       populateLyricElement(p, item.text, false);
       p.onclick = () => {
+        resetLyricsUserScroll();
         showPlayerControls();
         audio.currentTime = item.time;
         if (audio.paused) audio.play().catch(() => {});
@@ -1088,6 +1146,9 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
 
     if (currEl) {
       currEl.classList.add('active');
+      if (!forceScroll && (isPanelTouching || lyricsUserScrolling)) {
+        return;
+      }
       const expectedOffsetTop = Math.max(0, currEl.offsetTop - collapseAbove);
       const maxScroll = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
       const targetTop = Math.min(maxScroll, Math.max(0, expectedOffsetTop - LYRIC_ANCHOR_OFFSET));
@@ -1105,7 +1166,7 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
       const targetIdx = activeLyricIndex;
       lyricSettleTimer = setTimeout(() => {
         lyricSettleTimer = null;
-        if (playerMode !== 'lyrics' || isPanelTouching || activeLyricIndex !== targetIdx) return;
+        if (playerMode !== 'lyrics' || isPanelTouching || lyricsUserScrolling || activeLyricIndex !== targetIdx) return;
         const settledMax = Math.max(0, inlineLyricsEl.scrollHeight - inlineLyricsEl.clientHeight);
         const settledTarget = Math.min(settledMax, Math.max(0, currEl.offsetTop - LYRIC_ANCHOR_OFFSET));
         if (Math.abs(inlineLyricsEl.scrollTop - settledTarget) > 4) {
@@ -1114,7 +1175,7 @@ function syncLyrics(currentTime, forceScroll = false, instant = false) {
           setTimeout(updateLyricsEdgeMask, 260);
         }
       }, 370);
-    } else {
+    } else if (forceScroll || (!isPanelTouching && !lyricsUserScrolling)) {
       lastAutoScrollAt = Date.now();
       inlineLyricsEl.scrollTop = 0;
       inlineLyricsEl.scrollLeft = 0;
@@ -1995,20 +2056,58 @@ function decodeRelated(t) {
   return '';
 }
 
-function trackMatchesRelatedTarget(track, targetAlbumName) {
+function trackMatchesRelatedTarget(track, targetAlbumName, targetArtistName = '') {
   if (!track || !track.related || !targetAlbumName) return false;
-  const targetNorm = String(targetAlbumName).trim().toLowerCase();
+  const targetNorm = normalizePersonName(targetAlbumName);
   if (!targetNorm) return false;
-  return String(track.related)
+
+  const targetArtistKeys = new Set();
+  if (targetArtistName) {
+    const aNorm = normalizePersonName(targetArtistName);
+    if (aNorm) targetArtistKeys.add(aNorm);
+    const aCanon = normalizePersonName(resolveArtistAlias(targetArtistName));
+    if (aCanon) targetArtistKeys.add(aCanon);
+  }
+
+  const entries = String(track.related)
     .split(/[;,]/)
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean)
-    .includes(targetNorm);
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  for (const entry of entries) {
+    // 1) Dopasowanie po samej nazwie wydawnictwa
+    if (normalizePersonName(entry) === targetNorm) {
+      return true;
+    }
+    // 2) Dopasowanie z doprecyzowaniem wykonawcy: "Wykonawca - Nazwa wydawnictwa"
+    const dashMatch = entry.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    if (dashMatch && targetArtistKeys.size > 0) {
+      const artistPart = dashMatch[1].trim();
+      const titlePart = dashMatch[2].trim();
+      if (normalizePersonName(titlePart) === targetNorm) {
+        const pNorm = normalizePersonName(artistPart);
+        const pCanon = normalizePersonName(resolveArtistAlias(artistPart));
+        if (targetArtistKeys.has(pNorm) || targetArtistKeys.has(pCanon)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
-function renderRelatedSection(targetAlbumName, container, interactive = true) {
+function renderRelatedSection(targetAlbumName, targetArtistName, container, interactive = true) {
   if (!targetAlbumName || !container) return;
-  const matched = tracks.filter(t => t.album !== targetAlbumName && trackMatchesRelatedTarget(t, targetAlbumName));
+  const targetTitleNorm = normalizePersonName(targetAlbumName);
+  const targetArtistNorm = normalizePersonName(targetArtistName);
+
+  const matched = tracks.filter(t => {
+    const tReleaseTitle = (t.album && t.album !== 'Bez albumu') ? t.album : t.title;
+    const isSameRelease =
+      normalizePersonName(tReleaseTitle) === targetTitleNorm &&
+      (!targetArtistNorm || normalizePersonName(t.albumArtist) === targetArtistNorm);
+    return !isSameRelease && trackMatchesRelatedTarget(t, targetAlbumName, targetArtistName);
+  });
   if (matched.length === 0) return;
 
   // Zbierz unikalne pozycje (albumy, minialbumy i single) — wszystkie w tej samej wielkości obok siebie
@@ -2017,12 +2116,15 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
   const seenSingles = new Set();
 
   matched.forEach(t => {
+    const artistKey = normalizePersonName(t.albumArtist);
     if (isTrackSingle(t)) {
       const hasAlb = Boolean(t.album && t.album !== 'Bez albumu');
-      const sKey = hasAlb ? `album::${t.album.toLowerCase()}` : `track::${t.id}`;
+      const sKey = hasAlb ? `album::${t.album.toLowerCase()}::${artistKey}` : `track::${t.id}`;
       if (seenSingles.has(sKey)) return;
       seenSingles.add(sKey);
-      const sTracks = hasAlb ? tracks.filter(x => isTrackSingle(x) && x.album === t.album).sort(compareAlbumTracks) : [t];
+      const sTracks = hasAlb
+        ? tracks.filter(x => isTrackSingle(x) && x.album === t.album && normalizePersonName(x.albumArtist) === artistKey).sort(compareAlbumTracks)
+        : [t];
       const primary = sTracks[0] || t;
       const sYear = getEarliestReleaseInfo(sTracks).year;
       items.push({
@@ -2034,9 +2136,10 @@ function renderRelatedSection(targetAlbumName, container, interactive = true) {
         tracks: sTracks
       });
     } else {
-      if (seenAlbums.has(t.album)) return;
-      seenAlbums.add(t.album);
-      const grp = tracks.filter(x => !isTrackSingle(x) && x.album === t.album).sort(compareAlbumTracks);
+      const albKey = `${t.album.toLowerCase()}::${artistKey}`;
+      if (seenAlbums.has(albKey)) return;
+      seenAlbums.add(albKey);
+      const grp = tracks.filter(x => !isTrackSingle(x) && x.album === t.album && normalizePersonName(x.albumArtist) === artistKey).sort(compareAlbumTracks);
       const albYear = getEarliestReleaseInfo(grp).year;
       items.push({
         kind: 'album',
@@ -4098,9 +4201,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
       ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
     `;
     contentTarget.appendChild(footer);
-    if (hasAlbumName) {
-      renderRelatedSection(sample.album, contentTarget, interactive);
-    }
+    renderRelatedSection(singleAlbumTitle, sample.albumArtist, contentTarget, interactive);
   } else if (state.screen === 'eps') {
     clearMesh();
     titleTarget.textContent = 'Minialbumy';
@@ -4195,7 +4296,7 @@ function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTar
         ${dateLine ? `<span class="album-footer-date">${dateLine}</span>` : ''}
       `;
       contentTarget.appendChild(footer);
-      renderRelatedSection(sample.album, contentTarget, interactive);
+      renderRelatedSection(sample.album, sample.albumArtist, contentTarget, interactive);
     }
   } else if (state.screen === 'artists') {
     if (!state.filter) {
