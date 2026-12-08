@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v60';
+const APP_VERSION = 'v1.G60';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -1068,7 +1068,16 @@ function renderLyrics(instant = true) {
       const p = document.createElement('p');
       p.className = 'lyric-line';
       p.dataset.idx = idx;
-      populateLyricElement(p, item.text, false);
+      if (item.isEmpty) {
+        p.classList.add('lyric-line-note');
+        const note = document.createElement('span');
+        note.className = 'lyric-note';
+        note.setAttribute('role', 'img');
+        note.setAttribute('aria-label', '♪');
+        p.appendChild(note);
+      } else {
+        populateLyricElement(p, item.text, false);
+      }
       p.onclick = () => {
         resetLyricsUserScroll();
         showPlayerControls();
