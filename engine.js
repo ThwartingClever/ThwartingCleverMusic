@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v2.G60';
+const APP_VERSION = 'v3.G60';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -3968,7 +3968,13 @@ function pushLibState(nextState) {
 
 const libSettingsBtn = document.getElementById('lib-settings-btn');
 if (libSettingsBtn) {
-  libSettingsBtn.onclick = () => switchTab('manage');
+  // Ustawienia (dawna zakładka „Ustawienia”) otwierane ikoną zębatki na pierwszej stronie biblioteki
+  libSettingsBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    switchTab('manage');
+    const manageView = document.getElementById('view-manage');
+    if (manageView) manageView.scrollTop = 0;
+  });
 }
 
 function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTarget, interactive = true) {
