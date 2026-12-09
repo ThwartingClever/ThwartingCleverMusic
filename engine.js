@@ -1,6 +1,6 @@
 const DB_NAME = 'OfflineMusicDB';
 const STORE_NAME = 'tracks';
-const APP_VERSION = 'v1.G60';
+const APP_VERSION = 'v2.G60';
 const META_VERSION = 51;
 let isBackfillingMeta = false;
 
@@ -459,7 +459,7 @@ function bindTouchHighlight(el, className = 'touch-active') {
 }
 
 function bindStaticHighlights() {
-  document.querySelectorAll('.more-btn, .ctrl-btn, .sub-action-btn, .manage-action-btn, .back-btn, .nav-item, .sheet-menu li').forEach(el => {
+  document.querySelectorAll('.more-btn, .ctrl-btn, .sub-action-btn, .manage-action-btn, .back-btn, .lib-settings-btn, .nav-item, .sheet-menu li').forEach(el => {
     bindTouchHighlight(el);
   });
 }
@@ -1550,8 +1550,6 @@ const miniCoverPhEl = document.getElementById('mini-cover-ph');
 const miniTitleEl = document.getElementById('mini-title');
 const miniArtistEl = document.getElementById('mini-artist');
 const miniPlayBtnEl = document.getElementById('mini-play-btn');
-const homeContentEl = document.getElementById('home-content');
-
 const SVG_MINI_PLAY = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.75a1.25 1.25 0 0 1 1.9-1.07l11.5 7.25a1.25 1.25 0 0 1 0 2.14l-11.5 7.25A1.25 1.25 0 0 1 6 19.25z"/></svg>';
 const SVG_MINI_PAUSE = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>';
 
@@ -1636,89 +1634,6 @@ function recordRecentlyPlayed(track) {
   try {
     localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(list.slice(0, 20)));
   } catch (_) {}
-  if (getActiveTabName() === 'home') renderHome();
-}
-
-function renderHome() {
-  if (!homeContentEl) return;
-  homeContentEl.innerHTML = '';
-
-  const recent = loadRecentlyPlayed();
-  const validItems = [];
-  for (const item of recent) {
-    if (item.kind === 'single') {
-      const tr = tracks.find(t => t.id === item.id) || (item.album ? tracks.find(t => isTrackSingle(t) && t.album === item.album) : null);
-      if (tr) {
-        const hasAlb = Boolean(tr.album && tr.album !== 'Bez albumu');
-        const sTracks = hasAlb ? tracks.filter(t => isTrackSingle(t) && t.album === tr.album).sort(compareAlbumTracks) : [tr];
-        const primary = sTracks[0] || tr;
-        validItems.push({
-          kind: 'single',
-          title: hasAlb ? primary.album : primary.title,
-          sub: primary.albumArtist,
-          coverSrc: hasAlb ? getAlbumCoverSrc(primary.album, sTracks) : (primary.hasCover ? `./local-cover/${primary.id}` : null),
-          track: primary,
-          tracks: sTracks
-        });
-      }
-    } else if (item.kind === 'album') {
-      const grp = tracks.filter(t => !isTrackSingle(t) && t.album === item.album).sort(compareAlbumTracks);
-      if (grp.length > 0) {
-        validItems.push({
-          kind: 'album',
-          title: item.album,
-          sub: grp[0].albumArtist,
-          coverSrc: getAlbumCoverSrc(item.album, grp),
-          tracks: grp
-        });
-      }
-    }
-  }
-
-  const lbl = document.createElement('div');
-  lbl.className = 'lib-section-label';
-  lbl.style.marginTop = '4px';
-  lbl.textContent = 'Ostatnio odtwarzane';
-  homeContentEl.appendChild(lbl);
-
-  if (validItems.length === 0) {
-    const empty = document.createElement('p');
-    empty.style.color = 'rgba(255,255,255,0.45)';
-    empty.style.fontSize = '15px';
-    empty.textContent = 'Brak ostatnio odtwarzanych utworów.';
-    homeContentEl.appendChild(empty);
-    return;
-  }
-
-  const grid = document.createElement('div');
-  grid.className = 'album-grid';
-  validItems.forEach(item => {
-    const card = document.createElement('div');
-    card.className = 'album-grid-card';
-    const coverHtml = item.coverSrc
-      ? `<img class="album-grid-cover" src="${item.coverSrc}" alt="">`
-      : `<div class="album-grid-cover"></div>`;
-    card.innerHTML = `
-      ${coverHtml}
-      <div class="album-grid-title">${item.title}</div>
-      <div class="album-grid-sub">${item.sub}</div>
-    `;
-    if (item.kind === 'album') {
-      attachLongPressMenu(
-        card,
-        { title: item.title, items: item.tracks, track: null, kind: 'album', showCredits: false },
-        () => openLibraryFromTab({ screen: 'albums', filter: item.title, fromArtist: null }, 'home')
-      );
-    } else {
-      attachLongPressMenu(
-        card,
-        { title: item.track.title, items: [item.track], track: item.track, kind: 'track', showCredits: true },
-        () => openLibraryFromTab({ screen: 'single', filter: item.track.id, fromArtist: null }, 'home')
-      );
-    }
-    grid.appendChild(card);
-  });
-  homeContentEl.appendChild(grid);
 }
 
 function updateNavBottomFade(tab) {
@@ -1734,10 +1649,11 @@ function switchTab(tab) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
   document.getElementById(`view-${tab}`).classList.add('active');
-  document.querySelector(`.nav-item[data-tab="${tab}"]`).classList.add('active');
+  // Ustawienia otwiera się z biblioteki (ikona zębatki), więc w pasku podświetlona zostaje Biblioteka
+  const navTab = tab === 'manage' ? 'library' : tab;
+  document.querySelector(`.nav-item[data-tab="${navTab}"]`).classList.add('active');
   updateNavBottomFade(tab);
   updateMiniPlayer();
-  if (tab === 'home') renderHome();
   if (tab === 'player') { showPlayerControls(); updateTitleMarquee(); }
   if (tab === 'manage') renderManageStats();
   if (tab === 'library') renderLibrary();
@@ -2778,7 +2694,6 @@ async function loadTrackList() {
       } else {
         tracks.sort((a, b) => a.album.localeCompare(b.album) || compareAlbumTracks(a, b));
         if (queue.length === 0) restorePlaybackState();
-        renderHome();
         renderManageStats();
         renderLibrary();
         renderSearch();
@@ -3837,7 +3752,7 @@ function getPreviousLibEntry() {
 }
 
 function openLibraryFromTab(nextState, fromTab) {
-  if (fromTab === 'home' || fromTab === 'search') {
+  if (fromTab === 'search') {
     const srcView = document.getElementById(`view-${fromTab}`);
     libHistory = [{ type: 'tab', tab: fromTab, scrollTop: srcView ? srcView.scrollTop : 0 }];
   } else {
@@ -4051,9 +3966,18 @@ function pushLibState(nextState) {
   }
 }
 
+const libSettingsBtn = document.getElementById('lib-settings-btn');
+if (libSettingsBtn) {
+  libSettingsBtn.onclick = () => switchTab('manage');
+}
+
 function renderLibraryInto(state, titleTarget, contentTarget, bgTarget, layerTarget, interactive = true) {
   contentTarget.innerHTML = '';
   titleTarget.style.display = 'block';
+
+  // Ikona Ustawień pojawia się tylko obok napisu „Biblioteka” (główny ekran biblioteki)
+  const settingsBtn = titleTarget.closest('.lib-header')?.querySelector('.lib-settings-btn');
+  if (settingsBtn) settingsBtn.style.display = state.screen === 'root' ? '' : 'none';
 
   const setMesh = (coverSrc) => {
     if (!bgTarget || !layerTarget) return;
@@ -4548,8 +4472,7 @@ function renderLibrary() {
         if (prevEntry.type === 'tab') {
           underlayTabEl = document.getElementById(`view-${prevEntry.tab}`);
           if (underlayTabEl) {
-            if (prevEntry.tab === 'home') renderHome();
-            else if (prevEntry.tab === 'search') renderSearch();
+            if (prevEntry.tab === 'search') renderSearch();
             underlayTabEl.classList.add('swipe-underlay');
             underlayTabEl.scrollTop = prevEntry.scrollTop || 0;
             underlayTabEl.style.transition = 'none';
