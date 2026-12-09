@@ -2937,3 +2937,30 @@ html, body {
   -webkit-mask-size: contain;
   mask-size: contain;
 }
+
+
+/* ================= v2.G60 STYLE UPDATES ================= */
+/* Ikona Ustawień (zębatki) po prawej stronie napisu „Biblioteka” w nagłówku biblioteki */
+.lib-header .lib-settings-btn {
+  background: none;
+  border: none;
+  padding: 6px;
+  margin: 0 -6px 0 12px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+.lib-header .lib-settings-btn .nav-icon-mask {
+  width: 26px;
+  height: 26px;
+  background-color: var(--accent);
+}
+.lib-header .lib-settings-btn.touch-active {
+  opacity: 0.6;
+  transform: scale(0.92);
+}
