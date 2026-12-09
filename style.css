@@ -2939,28 +2939,37 @@ html, body {
 }
 
 
-/* ================= v2.G60 STYLE UPDATES ================= */
-/* Ikona Ustawień (zębatki) po prawej stronie napisu „Biblioteka” w nagłówku biblioteki */
+/* ================= v3.G60 STYLE UPDATES ================= */
+/* Zębatka Ustawień: tylko ikona SVG (bez tła, ramki i poświaty), po prawej w nagłówku pierwszej strony biblioteki */
 .lib-header .lib-settings-btn {
-  background: none;
-  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border-radius: 0;
   padding: 6px;
   margin: 0 -6px 0 12px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  color: var(--accent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.15s ease, transform 0.12s ease;
+  transition: opacity 0.15s ease;
 }
-.lib-header .lib-settings-btn .nav-icon-mask {
+.lib-header .lib-settings-btn:active,
+.lib-header .lib-settings-btn:focus,
+.lib-header .lib-settings-btn.touch-active {
+  background: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  opacity: 0.55;
+}
+.lib-header .lib-settings-btn .lib-settings-icon {
+  display: block;
   width: 26px;
   height: 26px;
-  background-color: var(--accent);
-}
-.lib-header .lib-settings-btn.touch-active {
-  opacity: 0.6;
-  transform: scale(0.92);
 }
