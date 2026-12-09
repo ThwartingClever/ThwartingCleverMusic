@@ -18,6 +18,14 @@
   <input type="file" id="artist-photo-input" accept="image/*" style="display:none;">
   <input type="file" id="album-photo-input" accept="image/*" style="display:none;">
 
+  <!-- 1. EKRAN GŁÓWNY -->
+  <section id="view-home" class="view">
+    <div class="lib-header">
+      <h1>Ekran główny</h1>
+    </div>
+    <div id="home-content"></div>
+  </section>
+
   <!-- 2. ZARZĄDZAJ -->
   <section id="view-manage" class="view">
     <div class="lib-header">
@@ -165,8 +173,8 @@
       <div class="manage-section-title">Aplikacja</div>
       <div class="manage-card">
         <div class="manage-info-row">
-          <span>Wersja</span>
-          <span class="manage-info-val" id="app-version-label">v3.G60</span>
+          <span>Wersja aplikacji</span>
+          <span class="manage-info-val" id="app-version-label">v60</span>
         </div>
       </div>
     </div>
@@ -271,7 +279,6 @@
       <div class="lib-layer-inner">
         <div class="lib-header" id="lib-prev-header">
           <h1 id="lib-prev-title">Biblioteka</h1>
-          <button class="lib-settings-btn" id="lib-prev-settings-btn" aria-label="Ustawienia" tabindex="-1"><svg class="lib-settings-icon" xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
         <div id="lib-prev-content"></div>
       </div>
@@ -288,7 +295,6 @@
       <div class="lib-layer-inner">
         <div class="lib-header" id="lib-header">
           <h1 id="lib-title">Biblioteka</h1>
-          <button class="lib-settings-btn" id="lib-settings-btn" aria-label="Ustawienia"><svg class="lib-settings-icon" xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
         <div id="lib-content"></div>
       </div>
@@ -391,6 +397,14 @@
 
   <!-- DOLNY PASEK LIQUID GLASS -->
   <nav class="glass-nav">
+    <button class="nav-item" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+      <span>Ekran główny</span>
+    </button>
+    <button class="nav-item" data-tab="manage">
+      <i class="nav-icon-mask icon-settings" aria-hidden="true"></i>
+      <span>Ustawienia</span>
+    </button>
     <button class="nav-item active" data-tab="player">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
